@@ -1126,9 +1126,17 @@
     // Every EVENT_MIN_GAP..EVENT_MAX_GAP seconds of play a random event fires for EVENT_DURATION seconds.
     // To add a new one: push an object here (timeScale = game speed, birdScale = player size).
     const EVENTS = [
-      { id: "slowmo", title: "🐌 Слоумо", desc: "Уся гра пішла в сповільнену зйомку", timeScale: 0.55 },
-      { id: "flea",   title: "🦟 Блоха",  desc: "Ти став крихітним, як блоха",        birdScale: 0.5 },
-      { id: "turbo",  title: "🚀 Турбо",  desc: "Усе летить швидше — тримайся!",      timeScale: 1.35 },
+      { id: "slowmo",  title: "🐌 Слоумо",   desc: "Уся гра пішла в сповільнену зйомку",          timeScale: 0.55 },
+      { id: "flea",    title: "🦟 Блоха",    desc: "Ти став крихітним, як блоха",                   birdScale: 0.5 },
+      { id: "turbo",   title: "🚀 Турбо",    desc: "Усе летить швидше, зате монети x2",            timeScale: 1.35, coinMult: 2 },
+      { id: "moon",    title: "🌙 Місяць",   desc: "Місячна гравітація: стрибки вищі й плавніші",  gravityScale: 0.5 },
+      { id: "heavy",   title: "🪨 Важкий день", desc: "Гравітація сильніша, зате монети x2",        gravityScale: 1.4, coinMult: 2 },
+      { id: "gold",    title: "💰 Золота лихоманка", desc: "Монети сиплються дощем і дають x2",     coinRain: true, coinMult: 2 },
+      { id: "magnet",  title: "🧲 Магніт",   desc: "Монети самі летять до тебе",                    magnet: true },
+      { id: "fog",     title: "🌫️ Туман",    desc: "Майже нічого не видно, зате монети x2",        fog: true, coinMult: 2 },
+      { id: "giant",   title: "🐘 Гігант",   desc: "Ти величезний: складно, зате монети x2",       birdScale: 1.45, coinMult: 2 },
+      { id: "wind",    title: "🌪️ Вітер",    desc: "Різкі пориви збивають з курсу, монети x2",     wind: true, coinMult: 2 },
+      { id: "miracle", title: "🎄 Різдвяне диво", desc: "Щит на 10 секунд: лети крізь усе",         shield: 10 },
     ];
     const EVENT_DURATION = 10;
     const EVENT_MIN_GAP = 12;
@@ -1136,6 +1144,18 @@
     const BIRD_BASE_RADIUS = 22;
     let activeEvent = null, eventTimeLeft = 0, eventCooldown = 12;
     let timeScale = 1, birdScale = 1, birdScaleTarget = 1;
+    let windTimer = 0, rainTimer = 0, lastEventId = null;
+    // Coin multiplier = bonus star (x2) * active event multiplier.
+    function coinMul() { return coinMultiplier * (activeEvent?.coinMult || 1); }
+    // Fog event forces the late-game fog radius; the boss fight always disables fog.
+    function fogScore() {
+      if (boss) return 0;
+      return activeEvent?.fog ? Math.max(score, FOG_RAMP_SCORE) : score;
+    }
+    function pickEvent() {
+      const pool = EVENTS.filter((e) => e.id !== lastEventId);
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
     const elEventPill = document.getElementById("event-pill");
     const elEventBanner = document.getElementById("event-banner");
 
@@ -1144,6 +1164,10 @@
       eventTimeLeft = EVENT_DURATION;
       timeScale = ev.timeScale || 1;
       birdScaleTarget = ev.birdScale || 1;
+      lastEventId = ev.id;
+      windTimer = 0.8;
+      rainTimer = 0;
+      if (ev.shield) { shieldActive = true; shieldTimeLeft = ev.shield; }
       document.getElementById("eb-title").textContent = `⚡ ПОДІЯ: ${ev.title}`;
       document.getElementById("eb-desc").textContent = ev.desc;
       elEventBanner.classList.remove("show");
@@ -1170,11 +1194,11 @@
     function updateEvents(realDt) {
       if (activeEvent) {
         eventTimeLeft -= realDt;
-        elEventPill.textContent = `${activeEvent.title}: ${Math.max(0, Math.ceil(eventTimeLeft))}с`;
+        elEventPill.textContent = `${activeEvent.title}${activeEvent.coinMult ? ` · x${activeEvent.coinMult}🪙` : ""}: ${Math.max(0, Math.ceil(eventTimeLeft))}с`;
         if (eventTimeLeft <= 0) endEvent();
       } else if (!boss) {
         eventCooldown -= realDt;
-        if (eventCooldown <= 0) startEvent(EVENTS[Math.floor(Math.random() * EVENTS.length)]);
+        if (eventCooldown <= 0) startEvent(pickEvent());
       }
       birdScale += (birdScaleTarget - birdScale) * Math.min(1, realDt * 6);
       bird.radius = BIRD_BASE_RADIUS * birdScale;
@@ -1494,7 +1518,7 @@
       }
 
       if (b.phase === "out" && b.gifts.length === 0) {
-        const reward = BOSS_REWARD * coinMultiplier;
+        const reward = BOSS_REWARD * coinMul();
         runCoins += reward;
         spawnCoinFeedback(W / 2, H * 0.35, `🎁 +${reward} 🪙`);
         sfxCaseWin();
@@ -1971,7 +1995,7 @@
         for (const g of boss.gifts) drawGift(g);
         drawSanta(boss.x, boss.y);
       }
-      drawFog(boss ? 0 : score);
+      drawFog(fogScore());
     }
 
     function spawnTrail(dt, worldSpeed) {
@@ -2093,7 +2117,26 @@
       if (state === "playing" && activeTab === "play") {
         updateEvents(realDt);
         dt *= timeScale;
-        bird.vy += GRAVITY * dt;
+        if (activeEvent?.wind) {
+          windTimer -= dt;
+          if (windTimer <= 0) {
+            windTimer = 0.7 + Math.random() * 0.6;
+            bird.vy += (Math.random() < 0.5 ? -1 : 1) * 170;
+            spawnCoinFeedback(bird.x + 34, bird.y, "💨");
+          }
+        }
+        if (activeEvent?.coinRain && !boss) {
+          rainTimer -= dt;
+          if (rainTimer <= 0) {
+            rainTimer = 0.45;
+            coins.push({
+              x: W + 40,
+              y: Math.max(110, Math.min(H - 110, lastGapY + (Math.random() * 2 - 1) * 45)),
+              r: 15, collected: false, pulse: Math.random() * Math.PI * 2,
+            });
+          }
+        }
+        bird.vy += GRAVITY * (activeEvent?.gravityScale || 1) * dt;
         bird.y += bird.vy * dt;
 
         const speedNow = currentPipeSpeed(score);
@@ -2140,7 +2183,7 @@
           if (!p.nearDone && p.x + PIPE_WIDTH < bird.x - hitR) {
             p.nearDone = true;
             if (p.minClear !== undefined && p.minClear >= 0 && p.minClear < NEAR_MISS_CLEARANCE) {
-              const bonus = coinMultiplier;
+              const bonus = coinMul();
               runCoins += bonus;
               spawnCoinFeedback(bird.x + 36, bird.y - 34, `Майже! +${bonus}`);
               sfxCoin();
@@ -2159,6 +2202,10 @@
         for (let i = coins.length - 1; i >= 0; i--) {
           const c = coins[i];
           c.x -= speedNow * dt;
+          if (activeEvent?.magnet && !c.collected) {
+            const mx = bird.x - c.x, my = bird.y - c.y, md = Math.hypot(mx, my);
+            if (md < 190 && md > 1) { c.x += (mx / md) * 520 * dt; c.y += (my / md) * 520 * dt; }
+          }
 
           if (!c.collected) {
             drawCoin(c, dt);
@@ -2166,8 +2213,8 @@
             const dy = bird.y - c.y;
             if (Math.hypot(dx, dy) < bird.radius + c.r) {
               c.collected = true;
-              runCoins += coinMultiplier;
-              spawnCoinFeedback(c.x, c.y, coinMultiplier);
+              runCoins += coinMul();
+              spawnCoinFeedback(c.x, c.y, coinMul());
               sfxCoin();
               haptic("selection");
               updateUI();
@@ -2239,7 +2286,7 @@
 
         if (state === "playing") updateBoss(dt, speedNow);
         spawnTrail(dt, speedNow);
-        drawFog(boss ? 0 : score); // no fog during the boss fight so gifts stay readable
+        drawFog(fogScore()); // no fog during the boss fight so gifts stay readable
         updateAndDrawFeedback(dt);
 
         if (state === "playing" && (bird.y + bird.radius >= H - 36 || bird.y - bird.radius <= 0)) {
