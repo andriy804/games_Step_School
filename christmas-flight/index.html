@@ -13,8 +13,8 @@
     canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 
     .hud { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; z-index: 6; }
-    .pill { background: rgba(10, 20, 48, 0.78); border: 1px solid rgba(255, 255, 255, 0.16); backdrop-filter: blur(8px); padding: 8px 14px; border-radius: 999px; font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 6px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35); }
-    .dev-badge { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 900; color: #071126; background: linear-gradient(135deg, #fde047, #f59e0b); padding: 2px 7px; border-radius: 999px; margin-left: 6px; box-shadow: 0 0 10px rgba(253, 224, 71, 0.8), 0 0 2px rgba(255,255,255,0.9); animation: devglow 1.6s ease-in-out infinite; white-space: nowrap; }
+    .pill { background: rgba(10, 20, 48, 0.78); border: 1px solid rgba(255, 255, 255, 0.16); padding: 8px 14px; border-radius: 999px; font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 6px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35); }
+    .dev-badge { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 900; color: #071126; background: linear-gradient(135deg, #fde047, #f59e0b); padding: 2px 7px; border-radius: 999px; margin-left: 6px; box-shadow: 0 0 10px rgba(253, 224, 71, 0.8), 0 0 2px rgba(255,255,255,0.9); white-space: nowrap; }
     @keyframes devglow { 0%, 100% { box-shadow: 0 0 6px rgba(253, 224, 71, 0.6); } 50% { box-shadow: 0 0 16px rgba(253, 224, 71, 1), 0 0 24px rgba(245, 158, 11, 0.6); } }
 
     .score-center { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); font-size: 46px; font-weight: 900; text-shadow: 0 4px 16px rgba(0, 0, 0, 0.6); pointer-events: none; z-index: 6; }
@@ -22,18 +22,18 @@
     @keyframes scorebump { 0% { transform: translateX(-50%) scale(1); } 35% { transform: translateX(-50%) scale(1.45); } 100% { transform: translateX(-50%) scale(1); } }
     .score-center.record { background: linear-gradient(180deg, #fff7ae, #f59e0b); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; text-shadow: none; filter: drop-shadow(0 0 12px rgba(253,224,71,.9)); }
 
-    .multiplier-pill { position: absolute; top: 118px; left: 50%; transform: translateX(-50%); background: linear-gradient(135deg, #22d3ee, #6366f1); color: #071126; font-weight: 900; font-size: 13px; padding: 5px 14px; border-radius: 999px; box-shadow: 0 0 16px rgba(99, 102, 241, 0.75); pointer-events: none; z-index: 6; display: none; animation: multiglow 1s ease-in-out infinite; }
+    .multiplier-pill { position: absolute; top: 118px; left: 50%; transform: translateX(-50%); background: linear-gradient(135deg, #22d3ee, #6366f1); color: #071126; font-weight: 900; font-size: 13px; padding: 5px 14px; border-radius: 999px; box-shadow: 0 0 16px rgba(99, 102, 241, 0.75); pointer-events: none; z-index: 6; display: none; }
     .multiplier-pill.active { display: block; }
     @keyframes multiglow { 0%, 100% { box-shadow: 0 0 10px rgba(99, 102, 241, 0.6); } 50% { box-shadow: 0 0 22px rgba(34, 211, 238, 0.95); } }
 
-    .shield-pill { position: absolute; top: 150px; left: 50%; transform: translateX(-50%); background: linear-gradient(135deg, #38bdf8, #0ea5e9); color: #071126; font-weight: 900; font-size: 13px; padding: 5px 14px; border-radius: 999px; box-shadow: 0 0 16px rgba(56, 189, 248, 0.8); pointer-events: none; z-index: 6; display: none; animation: shieldglow 0.9s ease-in-out infinite; }
+    .shield-pill { position: absolute; top: 150px; left: 50%; transform: translateX(-50%); background: linear-gradient(135deg, #38bdf8, #0ea5e9); color: #071126; font-weight: 900; font-size: 13px; padding: 5px 14px; border-radius: 999px; box-shadow: 0 0 16px rgba(56, 189, 248, 0.8); pointer-events: none; z-index: 6; display: none; }
     .shield-pill.active { display: block; }
     @keyframes shieldglow { 0%, 100% { box-shadow: 0 0 10px rgba(56, 189, 248, 0.6); } 50% { box-shadow: 0 0 22px rgba(125, 211, 252, 0.95); } }
 
-    .music-toggle-btn, .settings-btn { position: absolute; top: 58px; right: 14px; width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(10, 20, 48, 0.78); backdrop-filter: blur(8px); color: #fff; font-size: 15px; display: flex; align-items: center; justify-content: center; pointer-events: auto; cursor: pointer; z-index: 40; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35); }
+    .music-toggle-btn, .settings-btn { position: absolute; top: 58px; right: 14px; width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(10, 20, 48, 0.78); color: #fff; font-size: 15px; display: flex; align-items: center; justify-content: center; pointer-events: auto; cursor: pointer; z-index: 40; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35); }
     .settings-btn { top: 98px; }
 
-    .overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(6, 12, 30, 0.65); backdrop-filter: blur(6px); z-index: 10; padding: 20px; text-align: center; }
+    .overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(6, 12, 30, 0.82); z-index: 10; padding: 20px; text-align: center; }
     .overlay.hidden { display: none; }
     .overlay.settings { z-index: 30; }
     .card { background: linear-gradient(180deg, rgba(20, 36, 78, 0.94), rgba(11, 20, 46, 0.97)); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 24px; padding: 24px 20px; width: 100%; max-width: 360px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55); }
@@ -359,13 +359,18 @@
       } catch (_) {}
     }
 
+    const uiCache = {};
+    function setText(el, key, val) { if (uiCache[key] !== val) { uiCache[key] = val; el.textContent = val; } }
     function updateUI() {
       const displayCoins = playerState.coins + (state === "playing" ? runCoins : 0);
-      elPlayerName.textContent = playerState.firstName;
-      elHudDevBadge.innerHTML = isDeveloper ? `<span class="dev-badge">👑 Розробник</span>` : "";
-      elTotalCoins.textContent = displayCoins;
-      elStartCoins.textContent = playerState.coins;
-      elStartBest.textContent = playerState.bestScore;
+      if (uiCache.name !== playerState.firstName) {
+        uiCache.name = playerState.firstName;
+        elPlayerName.textContent = playerState.firstName;
+        elHudDevBadge.innerHTML = isDeveloper ? `<span class="dev-badge">👑 Розробник</span>` : "";
+      }
+      setText(elTotalCoins, "tc", displayCoins);
+      setText(elStartCoins, "sc", playerState.coins);
+      setText(elStartBest, "sb", playerState.bestScore);
     }
     updateUI();
 
@@ -1024,13 +1029,20 @@
     const startBtn = document.getElementById("start-btn");
     const restartBtn = document.getElementById("restart-btn");
 
+    var qualityDpr = 1.5, fxLow = false, cachesReady = false, cacheKey = "";
+    var perfAvg = 16, perfBad = 0, qualityLevel = 2;
     let W = 0, H = 0, dpr = 1;
     function resize() {
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, qualityDpr);
       W = viewport.clientWidth || window.innerWidth;
       H = viewport.clientHeight || window.innerHeight;
-      canvas.width = W * dpr;
-      canvas.height = H * dpr;
+      const key = `${W}x${H}@${dpr}`;
+      if (key !== cacheKey) {
+        cacheKey = key;
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+        if (cachesReady) buildCaches();
+      }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     window.addEventListener("resize", resize);
@@ -1228,9 +1240,13 @@
     function addScore(n = 1) {
       score += n;
       elLiveScore.textContent = String(score);
-      elLiveScore.classList.remove("bump");
-      void elLiveScore.offsetWidth;
-      elLiveScore.classList.add("bump");
+      if (elLiveScore.animate) {
+        elLiveScore.animate([
+          { transform: "translateX(-50%) scale(1)" },
+          { transform: "translateX(-50%) scale(1.45)", offset: 0.35 },
+          { transform: "translateX(-50%) scale(1)" },
+        ], { duration: 280, easing: "ease-out" });
+      }
       if (!recordBroken && runStartBest > 0 && score > runStartBest) {
         recordBroken = true;
         elLiveScore.classList.add("record");
@@ -1513,9 +1529,14 @@
           const lit = (idx + step) % 2 === 0;
           const col = GARLAND_COLORS[idx % 4];
           ctx.globalAlpha = lit ? 0.6 + 0.4 * beatPulse : 0.28;
-          ctx.shadowColor = col;
-          ctx.shadowBlur = lit ? 6 + 10 * beatPulse : 0;
           ctx.fillStyle = col;
+          if (lit && !fxLow) {
+            ctx.globalAlpha = 0.25 + 0.2 * beatPulse;
+            ctx.beginPath();
+            ctx.arc(x, y, 9 + 5 * beatPulse, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 0.6 + 0.4 * beatPulse;
+          }
           ctx.beginPath();
           ctx.arc(x, y, 4 + (lit ? 1.5 * beatPulse : 0), 0, Math.PI * 2);
           ctx.fill();
@@ -1548,96 +1569,160 @@
     }
 
     // One fir tree: three stacked triangles, a trunk and a little snow on each tier.
-    function drawFirTree(x, baseY, h, color) {
+    function drawFirTree(x, baseY, h, color, c = ctx) {
       const w = h * 0.58;
-      ctx.fillStyle = color;
-      ctx.fillRect(x - h * 0.04, baseY - h * 0.14, h * 0.08, h * 0.14);
+      c.fillStyle = color;
+      c.fillRect(x - h * 0.04, baseY - h * 0.14, h * 0.08, h * 0.14);
       for (let k = 0; k < 3; k++) {
         const tw = w * (1 - k * 0.22);
         const y0 = baseY - h * 0.12 - k * h * 0.25;
         const tierH = h * 0.42;
         const y1 = y0 - tierH;
-        ctx.fillStyle = color;
-        ctx.beginPath();
-        ctx.moveTo(x - tw / 2, y0);
-        ctx.lineTo(x + tw / 2, y0);
-        ctx.lineTo(x, y1);
-        ctx.closePath();
-        ctx.fill();
+        c.fillStyle = color;
+        c.beginPath();
+        c.moveTo(x - tw / 2, y0);
+        c.lineTo(x + tw / 2, y0);
+        c.lineTo(x, y1);
+        c.closePath();
+        c.fill();
 
-        ctx.fillStyle = "rgba(226, 232, 240, 0.32)";
-        ctx.beginPath();
-        ctx.moveTo(x, y1);
-        ctx.lineTo(x + tw * 0.2, y1 + tierH * 0.38);
-        ctx.lineTo(x - tw * 0.2, y1 + tierH * 0.38);
-        ctx.closePath();
-        ctx.fill();
+        c.fillStyle = "rgba(226, 232, 240, 0.32)";
+        c.beginPath();
+        c.moveTo(x, y1);
+        c.lineTo(x + tw * 0.2, y1 + tierH * 0.38);
+        c.lineTo(x - tw * 0.2, y1 + tierH * 0.38);
+        c.closePath();
+        c.fill();
       }
     }
 
-    function drawTreeLayer(factor, baseY, height, spacing, color) {
-      const shift = bgScroll * factor;
-      const firstIdx = Math.floor(shift / spacing);
-      const offset = shift - firstIdx * spacing;
-      const count = Math.ceil(W / spacing) + 3;
-      for (let i = -1; i < count; i++) {
-        const idx = firstIdx + i;
-        const h1 = ((idx * 9301 + 49297) % 233280) / 233280;
-        const h2 = ((idx * 7919 + 12345) % 233280) / 233280;
-        const x = i * spacing - offset + (h2 - 0.5) * spacing * 0.5;
-        drawFirTree(x, baseY, height * (0.72 + h1 * 0.6), color);
+    /* ---------------- Cached layers (performance) ---------------- */
+    let bgStatic = null, auroraGrad = null, ribbonGrad = null, treeStrips = [], pipePattern = null;
+    const TREE_PERIOD = 20;
+    const TREE_LAYERS = [
+      { factor: 0.18, off: 50, height: 74, spacing: 58, color: "#17325f" },
+      { factor: 0.42, off: 34, height: 104, spacing: 96, color: "#0c2046" },
+    ];
+
+    function buildCaches() {
+      // static part of the sky: gradient, stars, moon, hill
+      const c = document.createElement("canvas");
+      c.width = Math.ceil(W * dpr); c.height = Math.ceil(H * dpr);
+      const g = c.getContext("2d");
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const sky = g.createLinearGradient(0, 0, 0, H);
+      sky.addColorStop(0, "#050b1c"); sky.addColorStop(0.55, "#0d1f47"); sky.addColorStop(1, "#183366");
+      g.fillStyle = sky; g.fillRect(0, 0, W, H);
+      for (const st of stars) {
+        g.fillStyle = `rgba(255, 255, 255, ${st.a})`;
+        g.beginPath(); g.arc(st.x * W, st.y * H, st.r, 0, Math.PI * 2); g.fill();
+      }
+      g.fillStyle = "#fef08a"; g.beginPath(); g.arc(W * 0.82, H * 0.16, 28, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "#1e3a6e"; g.beginPath();
+      g.moveTo(0, H); g.lineTo(0, H - 95);
+      g.quadraticCurveTo(W * 0.3, H - 145, W * 0.65, H - 90);
+      g.quadraticCurveTo(W * 0.85, H - 65, W, H - 105);
+      g.lineTo(W, H); g.fill();
+      bgStatic = c;
+
+      // aurora gradients are created once; only globalAlpha changes per frame
+      auroraGrad = ctx.createLinearGradient(0, H * 0.08, W, H * 0.35);
+      auroraGrad.addColorStop(0, "rgba(16, 185, 129, 0)");
+      auroraGrad.addColorStop(0.5, "rgba(52, 211, 153, 1)");
+      auroraGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
+      ribbonGrad = ctx.createLinearGradient(W, H * 0.04, 0, H * 0.34);
+      ribbonGrad.addColorStop(0, "rgba(168, 85, 247, 0)");
+      ribbonGrad.addColorStop(0.45, "rgba(217, 70, 239, 1)");
+      ribbonGrad.addColorStop(0.75, "rgba(34, 211, 238, 1)");
+      ribbonGrad.addColorStop(1, "rgba(34, 211, 238, 0)");
+
+      // tree rows are pre-drawn as a repeating strip and just scrolled
+      treeStrips = TREE_LAYERS.map((L) => {
+        const w = TREE_PERIOD * L.spacing, h = Math.ceil(L.height * 1.4) + 4;
+        const tc = document.createElement("canvas");
+        tc.width = Math.ceil(w * dpr); tc.height = Math.ceil(h * dpr);
+        const tg = tc.getContext("2d");
+        tg.setTransform(dpr, 0, 0, dpr, 0, 0);
+        for (let i = 0; i < TREE_PERIOD; i++) {
+          const h1 = ((i * 9301 + 49297) % 233280) / 233280;
+          const h2 = ((i * 7919 + 12345) % 233280) / 233280;
+          const x = i * L.spacing + L.spacing / 2 + (h2 - 0.5) * L.spacing * 0.5;
+          const th = L.height * (0.72 + h1 * 0.6);
+          drawFirTree(x, h - 2, th, L.color, tg);
+          drawFirTree(x - w, h - 2, th, L.color, tg); // wrap-around so the strip tiles seamlessly
+        }
+        return { c: tc, w, h };
+      });
+
+      buildPipePattern();
+    }
+
+    // Candy-cane pipe body = one small repeating tile instead of ~20 paths per pipe per frame.
+    function buildPipePattern() {
+      pipePattern = null;
+      try {
+        const w = PIPE_WIDTH, th = 28;
+        const tc = document.createElement("canvas");
+        tc.width = Math.ceil(w * dpr); tc.height = Math.ceil(th * dpr);
+        const g = tc.getContext("2d");
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.fillStyle = "#f8fafc"; g.fillRect(0, 0, w, th);
+        g.fillStyle = "#ef4444";
+        for (let sy = -w; sy < th; sy += 28) {
+          g.beginPath();
+          g.moveTo(0, sy); g.lineTo(w, sy + w * 0.65); g.lineTo(w, sy + w * 0.65 + 13); g.lineTo(0, sy + 13);
+          g.closePath(); g.fill();
+        }
+        const shade = g.createLinearGradient(0, 0, w, 0);
+        shade.addColorStop(0, "rgba(0,0,0,0.22)");
+        shade.addColorStop(0.35, "rgba(255,255,255,0.15)");
+        shade.addColorStop(1, "rgba(0,0,0,0.3)");
+        g.fillStyle = shade; g.fillRect(0, 0, w, th);
+        const pat = ctx.createPattern(tc, "repeat");
+        if (pat.setTransform) pat.setTransform(new DOMMatrix().scale(1 / dpr));
+        else if (dpr !== 1) return;
+        pipePattern = pat;
+      } catch (_) {
+        pipePattern = null;
+      }
+    }
+
+    // If frames get slow, drop quality step by step instead of freezing.
+    function trackPerf(ms) {
+      if (state !== "playing" || settingsOpen || !(ms > 0) || ms > 200) return;
+      perfAvg = perfAvg * 0.92 + ms * 0.08;
+      perfBad = perfAvg > 27 ? perfBad + 1 : 0;
+      if (perfBad > 75 && qualityLevel > 0) {
+        qualityLevel--;
+        perfBad = 0;
+        perfAvg = 16;
+        if (qualityLevel <= 1) qualityDpr = 1;
+        fxLow = qualityLevel === 0;
+        resize();
       }
     }
 
     function drawBackground(time) {
-      const sky = ctx.createLinearGradient(0, 0, 0, H);
-      sky.addColorStop(0, "#050b1c");
-      sky.addColorStop(0.55, "#0d1f47");
-      sky.addColorStop(1, "#183366");
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, W, H);
+      if (bgStatic) ctx.drawImage(bgStatic, 0, 0, W, H);
 
-      const aurora = ctx.createLinearGradient(0, H * 0.08, W, H * 0.35);
-      aurora.addColorStop(0, "rgba(16, 185, 129, 0)");
-      aurora.addColorStop(0.5, `rgba(52, 211, 153, ${0.12 + Math.sin(time * 0.0015) * 0.04 + auroraLevel * 0.26})`);
-      aurora.addColorStop(1, "rgba(56, 189, 248, 0)");
-      ctx.fillStyle = aurora;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, 0.12 + Math.sin(time * 0.0015) * 0.04 + auroraLevel * 0.26);
+      ctx.fillStyle = auroraGrad;
       ctx.fillRect(0, 0, W, H * 0.45);
-
-      if (auroraLevel > 0.02) {
+      if (auroraLevel > 0.02 && !fxLow) {
         const wave = Math.sin(time * 0.0011) * 0.5 + 0.5;
-        const ribbon = ctx.createLinearGradient(W, H * 0.04, 0, H * 0.34);
-        ribbon.addColorStop(0, "rgba(168, 85, 247, 0)");
-        ribbon.addColorStop(0.45, `rgba(217, 70, 239, ${auroraLevel * (0.2 + wave * 0.12)})`);
-        ribbon.addColorStop(0.75, `rgba(34, 211, 238, ${auroraLevel * (0.18 + (1 - wave) * 0.1)})`);
-        ribbon.addColorStop(1, "rgba(34, 211, 238, 0)");
-        ctx.fillStyle = ribbon;
+        ctx.globalAlpha = auroraLevel * (0.2 + wave * 0.08);
+        ctx.fillStyle = ribbonGrad;
         ctx.fillRect(0, 0, W, H * 0.5);
       }
+      ctx.restore();
 
-      for (const s of stars) {
-        ctx.fillStyle = `rgba(255, 255, 255, ${s.a})`;
-        ctx.beginPath();
-        ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2);
-        ctx.fill();
+      for (let i = 0; i < TREE_LAYERS.length; i++) {
+        const L = TREE_LAYERS[i], st = treeStrips[i];
+        if (!st) continue;
+        const y = H - L.off - st.h + 2;
+        for (let x = -((bgScroll * L.factor) % st.w); x < W; x += st.w) ctx.drawImage(st.c, x, y, st.w, st.h);
       }
-
-      ctx.fillStyle = "#fef08a";
-      ctx.beginPath();
-      ctx.arc(W * 0.82, H * 0.16, 28, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = "#1e3a6e";
-      ctx.beginPath();
-      ctx.moveTo(0, H);
-      ctx.lineTo(0, H - 95);
-      ctx.quadraticCurveTo(W * 0.3, H - 145, W * 0.65, H - 90);
-      ctx.quadraticCurveTo(W * 0.85, H - 65, W, H - 105);
-      ctx.lineTo(W, H);
-      ctx.fill();
-
-      drawTreeLayer(0.18, H - 50, 74, 58, "#17325f");
-      drawTreeLayer(0.42, H - 34, 104, 96, "#0c2046");
 
       ctx.fillStyle = "#e2e8f0";
       ctx.fillRect(0, H - 36, W, 36);
@@ -1650,6 +1735,18 @@
 
     function drawCandyPipe(x, y, w, h, isTop) {
       if (h <= 0) return;
+      if (pipePattern && w === PIPE_WIDTH) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.fillStyle = pipePattern;
+        ctx.fillRect(0, 0, w, h);
+        ctx.restore();
+        ctx.fillStyle = "#16a34a";
+        ctx.beginPath();
+        ctx.roundRect(x - 5, isTop ? y + h - 16 : y, w + 10, 16, 6);
+        ctx.fill();
+        return;
+      }
       ctx.save();
       ctx.beginPath();
       ctx.rect(x, y, w, h);
@@ -1921,6 +2018,7 @@
     }
 
     function updateAndDrawParticles(dt) {
+      if (particles.length > 220) particles.splice(0, particles.length - 220);
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         p.life -= dt;
@@ -1937,10 +2035,12 @@
     }
 
     function drawStorm(dt) {
-      if (stormLevel < 0.02) return;
+      if (stormLevel < 0.02 || fxLow) return;
       ctx.save();
       ctx.lineWidth = 1.6;
       ctx.lineCap = "round";
+      ctx.strokeStyle = `rgba(255, 255, 255, ${0.5 * stormLevel})`;
+      ctx.beginPath();
       for (const f of stormFlakes) {
         f.x += f.speedX * dt;
         f.y += f.speedY * dt;
@@ -1948,17 +2048,17 @@
           f.x = Math.random() * (W + 120);
           f.y = -10 - Math.random() * 40;
         }
-        ctx.strokeStyle = `rgba(255, 255, 255, ${f.a * stormLevel * 0.85})`;
-        ctx.beginPath();
         ctx.moveTo(f.x, f.y);
         ctx.lineTo(f.x - f.speedX * 0.035, f.y - f.speedY * 0.035);
-        ctx.stroke();
       }
+      ctx.stroke();
       ctx.restore();
     }
 
     function updateAndRender(timestamp) {
-      const rawDt = Math.min(0.05, (timestamp - lastTime) / 1000 || 0.016);
+      const frameMs = timestamp - lastTime;
+      const rawDt = Math.min(0.05, frameMs / 1000 || 0.016);
+      trackPerf(frameMs);
       let dt = settingsOpen ? 0 : rawDt; // game is paused while the settings panel is open
       const realDt = dt; // real time, unaffected by slow-mo / turbo events
       lastTime = timestamp;
@@ -1976,16 +2076,19 @@
       drawGarland(timestamp);
 
       ctx.fillStyle = "rgba(255, 255, 255, 0.8)";
-      for (const f of snowflakes) {
+      ctx.beginPath();
+      const snowN = fxLow ? 30 : snowflakes.length;
+      for (let si = 0; si < snowN; si++) {
+        const f = snowflakes[si];
         f.y += f.speedY * dt;
         f.x += f.speedX * dt;
         if (f.y > H) { f.y = -5; f.x = Math.random() * W; }
         if (f.x < 0) f.x = W;
         if (f.x > W) f.x = 0;
-        ctx.beginPath();
+        ctx.moveTo(f.x + f.r, f.y);
         ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        ctx.fill();
       }
+      ctx.fill();
 
       if (state === "playing" && activeTab === "play") {
         updateEvents(realDt);
@@ -2188,6 +2291,8 @@
     restartBtn.addEventListener("click", () => { startMusic(); resetGame(); });
     canvas.addEventListener("pointerdown", startMusic, { once: true });
 
+    cachesReady = true;
+    buildCaches();
     requestAnimationFrame(updateAndRender);
     syncAndFlush();
     refreshLeaderboards();
