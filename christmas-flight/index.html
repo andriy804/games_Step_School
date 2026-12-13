@@ -164,6 +164,14 @@
         </div>
       </div>
 
+      <div class="overlay hidden" id="birthday-screen">
+        <div class="card">
+          <div class="title">🎉 З Днем народження!</div>
+          <div class="subtitle">Вітаю тебе з днем народження, бажаю мирного неба, щастя, радості, любові, та що всі мрії збувалися, надіюсь наший проект школьний буде топовим</div>
+          <button class="btn" id="birthday-close-btn" type="button">Дякую! 🎄</button>
+        </div>
+      </div>
+
       <div class="overlay hidden" id="gameover-screen">
         <div class="card">
           <div class="title">Гру завершено!</div>
@@ -263,6 +271,15 @@
     const myUsername = tgUser?.username || null;
     const myTelegramId = tgUser?.id ? Number(tgUser.id) : null;
     const isDeveloper = !!(myUsername && myUsername.toLowerCase() === DEVELOPER_USERNAME.toLowerCase());
+
+    // Персональне привітання з днем народження для конкретного юзернейму.
+    const BIRTHDAY_USERNAME = "EVgen1496";
+    function maybeShowBirthdayGreeting() {
+      if (myUsername && myUsername.toLowerCase() === BIRTHDAY_USERNAME.toLowerCase()) {
+        const screen = document.getElementById("birthday-screen");
+        if (screen) screen.classList.remove("hidden");
+      }
+    }
 
     /* ---------------- Settings (vibration, SFX volume, music volume) ---------------- */
     const SETTINGS_KEY = "cf_settings";
@@ -510,6 +527,13 @@
     }
     document.getElementById("settings-btn").addEventListener("click", () => openSettings(true));
     document.getElementById("settings-close").addEventListener("click", () => openSettings(false));
+
+    /* ---------------- Birthday greeting ---------------- */
+    document.getElementById("birthday-close-btn").addEventListener("click", () => {
+      document.getElementById("birthday-screen").classList.add("hidden");
+      haptic("selection");
+    });
+    maybeShowBirthdayGreeting();
     setHaptics.addEventListener("change", () => {
       settings.haptics = setHaptics.checked;
       saveSettings();
