@@ -18,6 +18,8 @@ const STORAGE_BEST_KEY = `cf_best_${userIdKey}`;
 const STORAGE_PENDING_COINS_KEY = `cf_pending_coins_${userIdKey}`;
 const STORAGE_SKINS_KEY = `cf_skins_${userIdKey}`;
 const STORAGE_SELECTED_SKIN_KEY = `cf_selected_skin_${userIdKey}`;
+const STORAGE_MAPS_KEY = `cf_maps_${userIdKey}`;
+const STORAGE_SELECTED_MAP_KEY = `cf_selected_map_${userIdKey}`;
 
 const myUsername = tgUser?.username || null;
 const myTelegramId = tgUser?.id ? Number(tgUser.id) : null;
@@ -156,6 +158,56 @@ SKIN_ORDER.forEach((key) => {
   skinImages[key] = rec;
 });
 
+/* ---------------- Maps ---------------- */
+const MAP_META = {
+  forest: {
+    name: "Зимовий ліс",
+    emoji: "🌲",
+    desc: "Стартова локація: засніжений ліс і новорічна ніч",
+    price: 0,
+    sky: ["#050b1c", "#0d1f47", "#183366"],
+    moon: "#fef08a",
+    groundTop: "#e2e8f0",
+    groundBody: "#1e3a6e",
+    decoColorFar: "#17325f",
+    decoColorNear: "#0c2046",
+    pipeBody: "#f8fafc",
+    pipeStripe: "#ef4444",
+    pipeCap: "#16a34a",
+    fogColor: "4, 9, 24",
+    decoType: "trees",
+  },
+  city: {
+    name: "Зимове місто",
+    emoji: "🏙️",
+    desc: "Нічне святкове місто: хмарочоси з гірляндами замість лісу",
+    price: 150,
+    sky: ["#120a28", "#2a1050", "#4a1a63"],
+    moon: "#ff8bd1",
+    groundTop: "#2a2340",
+    groundBody: "#1a1230",
+    decoColorFar: "#2d1f54",
+    decoColorNear: "#190f38",
+    pipeBody: "#dff3ff",
+    pipeStripe: "#38bdf8",
+    pipeCap: "#a855f7",
+    fogColor: "18, 8, 32",
+    decoType: "buildings",
+  },
+};
+const MAP_ORDER = ["forest", "city"];
+
+function loadMapsFromStorage() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_MAPS_KEY) || "[]");
+    const list = Array.isArray(raw) ? raw.filter((m) => MAP_ORDER.includes(m)) : [];
+    if (!list.includes("forest")) list.unshift("forest");
+    return [...new Set(list)];
+  } catch (_) {
+    return ["forest"];
+  }
+}
+
 const playerState = {
   coins: Number(localStorage.getItem(STORAGE_COINS_KEY) || 0),
   bestScore: Number(localStorage.getItem(STORAGE_BEST_KEY) || 0),
@@ -165,6 +217,8 @@ const playerState = {
   username: myUsername,
   unlockedSkins: loadSkinsFromStorage(),
   selectedSkin: localStorage.getItem(STORAGE_SELECTED_SKIN_KEY) || "snowman",
+  unlockedMaps: loadMapsFromStorage(),
+  selectedMap: localStorage.getItem(STORAGE_SELECTED_MAP_KEY) || "forest",
   leadersCoins: [],
   leadersScore: [],
   myRankCoins: null,
@@ -172,6 +226,13 @@ const playerState = {
 };
 if (!playerState.unlockedSkins.includes(playerState.selectedSkin)) {
   playerState.selectedSkin = "snowman";
+}
+if (!MAP_ORDER.includes(playerState.selectedMap) || !playerState.unlockedMaps.includes(playerState.selectedMap)) {
+  playerState.selectedMap = "forest";
+}
+
+function currentMap() {
+  return MAP_META[playerState.selectedMap] || MAP_META.forest;
 }
 
 const elPlayerName = document.getElementById("player-name");
@@ -197,6 +258,7 @@ const elOpenCaseBtn = document.getElementById("open-case-btn");
 const elCaseStatus = document.getElementById("case-status");
 const elCaseRouletteWrap = document.getElementById("case-roulette-wrap");
 const elCaseRouletteTrack = document.getElementById("case-roulette-track");
+const elMapGrid = document.getElementById("map-grid");
 
 let state = "start"; // start | countdown | playing | gameover
 let score = 0;
@@ -210,6 +272,8 @@ function persistLocal() {
     localStorage.setItem("cf_pending_run_" + userIdKey, String(playerState.pendingRunScore));
     localStorage.setItem(STORAGE_SKINS_KEY, JSON.stringify(playerState.unlockedSkins));
     localStorage.setItem(STORAGE_SELECTED_SKIN_KEY, playerState.selectedSkin);
+    localStorage.setItem(STORAGE_MAPS_KEY, JSON.stringify(playerState.unlockedMaps));
+    localStorage.setItem(STORAGE_SELECTED_MAP_KEY, playerState.selectedMap);
   } catch (_) {}
 }
 
@@ -462,6 +526,12 @@ function applyPlayerPatch(player) {
   if (player.selected_skin) {
     playerState.selectedSkin = player.selected_skin;
   }
+  if (Array.isArray(player.unlocked_maps) && player.unlocked_maps.length) {
+    playerState.unlockedMaps = [...new Set(["forest", ...player.unlocked_maps])];
+  }
+  if (player.selected_map) {
+    playerState.selectedMap = player.selected_map;
+  }
   persistLocal();
 }
 
@@ -513,7 +583,216 @@ async function selectSkin(key) {
   }
 }
 
+/* ---------------- Maps: preview rendering, buying, selecting ---------------- */
+function drawMapPreview(canvasEl, mapKey) {
+  const meta = MAP_META[mapKey];
+  const w = canvasEl.clientWidth || 300;
+  const h = canvasEl.clientHeight || 110;
+  const dprLocal = Math.min(window.devicePixelRatio || 1, 2);
+  canvasEl.width = Math.round(w * dprLocal);
+  canvasEl.height = Math.round(h * dprLocal);
+  const g = canvasEl.getContext("2d");
+  g.setTransform(dprLocal, 0, 0, dprLocal, 0, 0);
+
+  const sky = g.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, meta.sky[0]);
+  sky.addColorStop(0.55, meta.sky[1]);
+  sky.addColorStop(1, meta.sky[2]);
+  g.fillStyle = sky;
+  g.fillRect(0, 0, w, h);
+
+  for (let i = 0; i < 18; i++) {
+    const sx = ((i * 9301 + 49297) % 233280) / 233280 * w;
+    const sy = (((i * 7919 + 12345) % 233280) / 233280) * h * 0.55;
+    g.fillStyle = `rgba(255,255,255,${0.3 + ((i * 37) % 10) / 20})`;
+    g.beginPath(); g.arc(sx, sy, 1 + (i % 3) * 0.5, 0, Math.PI * 2); g.fill();
+  }
+
+  g.fillStyle = meta.moon;
+  g.beginPath(); g.arc(w * 0.8, h * 0.22, h * 0.12, 0, Math.PI * 2); g.fill();
+
+  g.fillStyle = meta.groundBody;
+  g.beginPath();
+  g.moveTo(0, h);
+  g.lineTo(0, h - h * 0.4);
+  g.quadraticCurveTo(w * 0.3, h - h * 0.6, w * 0.65, h - h * 0.38);
+  g.quadraticCurveTo(w * 0.85, h - h * 0.28, w, h - h * 0.44);
+  g.lineTo(w, h);
+  g.fill();
+
+  if (meta.decoType === "trees") {
+    drawFirTreeGeneric(g, w * 0.22, h - 6, h * 0.42, meta.decoColorNear);
+    drawFirTreeGeneric(g, w * 0.42, h - 4, h * 0.32, meta.decoColorFar);
+    drawFirTreeGeneric(g, w * 0.78, h - 6, h * 0.46, meta.decoColorNear);
+  } else {
+    drawBuildingGeneric(g, w * 0.14, h - 2, h * 0.5, h * 0.22, meta.decoColorNear);
+    drawBuildingGeneric(g, w * 0.38, h - 2, h * 0.68, h * 0.26, meta.decoColorFar);
+    drawBuildingGeneric(g, w * 0.66, h - 2, h * 0.56, h * 0.24, meta.decoColorNear);
+    drawBuildingGeneric(g, w * 0.88, h - 2, h * 0.4, h * 0.2, meta.decoColorFar);
+  }
+
+  g.fillStyle = meta.groundTop;
+  g.fillRect(0, h - 8, w, 8);
+
+  const pw = Math.max(16, w * 0.09);
+  const gapY = h * 0.42;
+  const gap = h * 0.4;
+  g.fillStyle = meta.pipeBody;
+  g.fillRect(w * 0.55, 0, pw, gapY - gap / 2);
+  g.fillRect(w * 0.55, gapY + gap / 2, pw, h - 8 - (gapY + gap / 2));
+  g.fillStyle = meta.pipeStripe;
+  g.globalAlpha = 0.5;
+  g.fillRect(w * 0.55, 0, pw, gapY - gap / 2);
+  g.fillRect(w * 0.55, gapY + gap / 2, pw, h - 8 - (gapY + gap / 2));
+  g.globalAlpha = 1;
+}
+
+function drawFirTreeGeneric(g, x, baseY, hgt, color) {
+  const w = hgt * 0.58;
+  g.fillStyle = color;
+  for (let k = 0; k < 3; k++) {
+    const tw = w * (1 - k * 0.22);
+    const y0 = baseY - hgt * 0.12 - k * hgt * 0.25;
+    const tierH = hgt * 0.42;
+    const y1 = y0 - tierH;
+    g.beginPath();
+    g.moveTo(x - tw / 2, y0);
+    g.lineTo(x + tw / 2, y0);
+    g.lineTo(x, y1);
+    g.closePath();
+    g.fill();
+  }
+}
+
+function drawBuildingGeneric(g, x, baseY, hgt, w, color) {
+  const top = baseY - hgt;
+  g.fillStyle = color;
+  g.fillRect(x - w / 2, top, w, hgt);
+  const rows = Math.max(2, Math.floor(hgt / 14));
+  const cols = Math.max(2, Math.floor(w / 10));
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const wx = x - w / 2 + 4 + c * ((w - 8) / (cols - 1 || 1));
+      const wy = top + 6 + r * ((hgt - 12) / (rows - 1 || 1));
+      const lit = ((r * cols + c + Math.round(x)) % 3) !== 0;
+      g.fillStyle = lit ? "#fde68a" : "rgba(255,255,255,0.12)";
+      g.fillRect(wx - 1.2, wy - 1.2, 2.4, 2.4);
+    }
+  }
+}
+
+function renderMaps() {
+  if (!elMapGrid) return;
+  elMapGrid.innerHTML = MAP_ORDER.map((key) => {
+    const meta = MAP_META[key];
+    const unlocked = playerState.unlockedMaps.includes(key);
+    const active = playerState.selectedMap === key;
+    const canAfford = playerState.coins >= meta.price;
+    let actionHtml;
+    if (active) {
+      actionHtml = `<span class="map-badge-active">✅ Активна</span>`;
+    } else if (unlocked) {
+      actionHtml = `<button class="map-select-btn" data-select-map="${key}" type="button">Обрати</button>`;
+    } else {
+      actionHtml = `<button class="map-buy-btn" data-buy-map="${key}" type="button" ${canAfford ? "" : "disabled"}>Купити за ${meta.price} 🪙</button>`;
+    }
+    return `
+      <div class="map-card ${active ? "active" : ""} ${unlocked ? "" : "locked"}" data-map-card="${key}">
+        <div class="map-preview">
+          <canvas data-map-canvas="${key}"></canvas>
+          ${unlocked ? "" : `<div class="map-badge-lock-overlay">🔒</div>`}
+        </div>
+        <div class="map-info">
+          <div class="map-name-wrap">
+            <div class="map-name">${meta.emoji} ${meta.name}</div>
+            <div class="map-desc">${meta.desc}</div>
+          </div>
+          <div class="map-action">${actionHtml}</div>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  MAP_ORDER.forEach((key) => {
+    const c = elMapGrid.querySelector(`canvas[data-map-canvas="${key}"]`);
+    if (c) drawMapPreview(c, key);
+  });
+
+  elMapGrid.querySelectorAll("[data-buy-map]").forEach((btn) => {
+    btn.addEventListener("click", () => buyMap(btn.dataset.buyMap));
+  });
+  elMapGrid.querySelectorAll("[data-select-map]").forEach((btn) => {
+    btn.addEventListener("click", () => selectMap(btn.dataset.selectMap));
+  });
+}
+
+async function selectMap(key) {
+  if (key === playerState.selectedMap) return;
+  if (!playerState.unlockedMaps.includes(key)) return;
+
+  const prevMap = playerState.selectedMap;
+  playerState.selectedMap = key;
+  persistLocal();
+  renderMaps();
+  cachesReady && buildCaches();
+  sfxCoin();
+  haptic("selection");
+
+  if (tg?.initData) {
+    try {
+      const res = await callFlightApi({ action: "select_map", map: key });
+      if (res?.player) applyPlayerPatch(res.player);
+      renderMaps();
+    } catch (err) {
+      console.error("select_map failed:", err);
+      playerState.selectedMap = prevMap;
+      persistLocal();
+      renderMaps();
+      cachesReady && buildCaches();
+    }
+  }
+}
+
+async function buyMap(key) {
+  const meta = MAP_META[key];
+  if (!meta || playerState.unlockedMaps.includes(key)) return;
+  if (playerState.coins < meta.price) {
+    haptic("notification", "warning");
+    return;
+  }
+
+  if (tg?.initData) {
+    try {
+      const res = await callFlightApi({ action: "buy_map", map: key });
+      if (!res?.ok) throw new Error(res?.error || "Помилка покупки");
+      applyPlayerPatch(res.player);
+      updateUI();
+      renderMaps();
+      sfxCaseWin();
+      haptic("notification", "success");
+      await selectMap(key);
+    } catch (err) {
+      console.error(err);
+      haptic("notification", "error");
+    }
+    return;
+  }
+
+  playerState.coins -= meta.price;
+  if (!playerState.unlockedMaps.includes(key)) playerState.unlockedMaps.push(key);
+  persistLocal();
+  updateUI();
+  renderMaps();
+  sfxCaseWin();
+  haptic("notification", "success");
+  await selectMap(key);
+}
+
 /* ---------------- Case opening (roulette animation) ---------------- */
+// Ціна "скриньки" (chest) на сервері — 100 монет (CHEST_COST у christmas-flight-api).
+// Раніше тут стояло 10 — невідповідність призводила до помилки "Недостатньо монет"
+// навіть коли клієнт показував кнопку як активну.
+const CHEST_COST = 100;
 let caseOpening = false;
 
 function skinCardHtml(skinKey) {
@@ -569,8 +848,8 @@ async function runRouletteAnimation(finalSkin) {
 
 async function openCase() {
   if (caseOpening) return;
-  if (playerState.coins < 10) {
-    elCaseStatus.textContent = "Недостатньо монет (потрібно 10 🪙)";
+  if (playerState.coins < CHEST_COST) {
+    elCaseStatus.textContent = `Недостатньо монет (потрібно ${CHEST_COST} 🪙)`;
     haptic("notification", "warning");
     return;
   }
@@ -583,13 +862,13 @@ async function openCase() {
 
   try {
     if (tg?.initData) {
-      const res = await callFlightApi({ action: "open_case" });
+      const res = await callFlightApi({ action: "open_case", mode: "chest" });
       if (!res?.ok) throw new Error(res?.error || "Помилка кейсу");
       wonSkin = res.wonSkin;
       applyPlayerPatch(res.player);
     } else {
       wonSkin = CASE_POOL[Math.floor(Math.random() * CASE_POOL.length)];
-      playerState.coins -= 10;
+      playerState.coins -= CHEST_COST;
       if (!playerState.unlockedSkins.includes(wonSkin)) playerState.unlockedSkins.push(wonSkin);
       playerState.selectedSkin = wonSkin;
       persistLocal();
@@ -611,6 +890,183 @@ async function openCase() {
 
 elOpenCaseBtn.addEventListener("click", openCase);
 renderInventory();
+
+/* ---------------- Казино: колесо фортуни ---------------- */
+// Ставка за спін і таблиця призів — повинні збігатись із серверними
+// CASINO_COST / CASINO_COIN_PRIZES. Клієнт малює колесо за цими ж вагами,
+// а сам приз завжди визначає сервер (тут лише анімація підтверджує
+// прийшовший з бекенду результат).
+const CASINO_COST = 200;
+const CASINO_PRIZES = [
+  { amount: 1000, weight: 1,  color: "#f43f5e" },
+  { amount: 800,  weight: 2,  color: "#fb923c" },
+  { amount: 500,  weight: 4,  color: "#facc15" },
+  { amount: 300,  weight: 6,  color: "#a3e635" },
+  { amount: 200,  weight: 10, color: "#34d399" },
+  { amount: 150,  weight: 7,  color: "#2dd4bf" },
+  { amount: 130,  weight: 8,  color: "#38bdf8" },
+  { amount: 120,  weight: 9,  color: "#818cf8" },
+  { amount: 100,  weight: 11, color: "#a78bfa" },
+  { amount: 80,   weight: 12, color: "#e879f9" },
+  { amount: 50,   weight: 13, color: "#f472b6" },
+  { amount: 20,   weight: 11, color: "#fb7185" },
+  { amount: 1,    weight: 6,  color: "#94a3b8" },
+];
+const CASINO_TOTAL_SEGMENTS = CASINO_PRIZES.reduce((acc, p) => acc + p.weight, 0); // = 100
+
+const elWheelCanvas = document.getElementById("wheel-canvas");
+const elWheelCenterBtn = document.getElementById("wheel-center-btn");
+const elWheelCenterLabel = document.getElementById("wheel-center-label");
+const elCasinoStatus = document.getElementById("casino-status");
+
+let wheelSpinning = false;
+let wheelCurrentRotation = 0; // накопичений кут колеса в градусах, щоб анімація завжди крутила вперед
+
+function drawWheel() {
+  if (!elWheelCanvas) return;
+  const ctxW = elWheelCanvas.getContext("2d");
+  const size = elWheelCanvas.width; // 280, квадратний канвас
+  const cx = size / 2, cy = size / 2;
+  const radius = size / 2 - 4;
+  ctxW.clearRect(0, 0, size, size);
+
+  let startAngle = -Math.PI / 2; // починаємо зверху (де стрілка)
+  for (const prize of CASINO_PRIZES) {
+    const sweep = (prize.weight / CASINO_TOTAL_SEGMENTS) * Math.PI * 2;
+    const endAngle = startAngle + sweep;
+
+    ctxW.beginPath();
+    ctxW.moveTo(cx, cy);
+    ctxW.arc(cx, cy, radius, startAngle, endAngle);
+    ctxW.closePath();
+    ctxW.fillStyle = prize.color;
+    ctxW.fill();
+    ctxW.strokeStyle = "rgba(11, 18, 32, 0.9)";
+    ctxW.lineWidth = 2;
+    ctxW.stroke();
+
+    // Текст приза вздовж радіуса
+    const midAngle = startAngle + sweep / 2;
+    ctxW.save();
+    ctxW.translate(cx + Math.cos(midAngle) * radius * 0.66, cy + Math.sin(midAngle) * radius * 0.66);
+    ctxW.rotate(midAngle + Math.PI / 2);
+    ctxW.fillStyle = "#0b1220";
+    ctxW.font = "900 15px -apple-system, Roboto, sans-serif";
+    ctxW.textAlign = "center";
+    ctxW.textBaseline = "middle";
+    ctxW.fillText(String(prize.amount), 0, 0);
+    ctxW.restore();
+
+    startAngle = endAngle;
+  }
+
+  // Центральне кільце (щоб текст не наїжджав на центральну кнопку)
+  ctxW.beginPath();
+  ctxW.arc(cx, cy, radius * 0.22, 0, Math.PI * 2);
+  ctxW.fillStyle = "#0b1220";
+  ctxW.fill();
+}
+drawWheel();
+
+// Кут (у градусах, від 0 — верх за годинниковою), на якому лежить середина
+// сектора для заданого призу. Потрібен, щоб зупинити колесо стрілкою точно
+// в межах виграного сектора.
+function wheelAngleForPrize(amount) {
+  let acc = 0;
+  for (const prize of CASINO_PRIZES) {
+    const segDeg = (prize.weight / CASINO_TOTAL_SEGMENTS) * 360;
+    if (prize.amount === amount) {
+      // випадкова точка всередині сектора (не рівно по центру, щоб виглядало природно)
+      const inset = segDeg * 0.18;
+      return acc + inset + Math.random() * (segDeg - inset * 2);
+    }
+    acc += segDeg;
+  }
+  return 0;
+}
+
+function setCasinoStatus(text, cls) {
+  if (!elCasinoStatus) return;
+  elCasinoStatus.textContent = text || "";
+  elCasinoStatus.classList.remove("win", "lose", "err");
+  if (cls) elCasinoStatus.classList.add(cls);
+}
+
+async function spinWheel() {
+  if (wheelSpinning) return;
+  if (playerState.coins < CASINO_COST) {
+    setCasinoStatus(`Недостатньо монет (потрібно ${CASINO_COST} 🪙)`, "err");
+    haptic("notification", "warning");
+    return;
+  }
+
+  wheelSpinning = true;
+  elWheelCenterBtn.classList.add("disabled", "spinning");
+  elWheelCenterLabel.textContent = "Крутимо...";
+  setCasinoStatus("Крутимо колесо...");
+
+  let wonAmount = null;
+
+  try {
+    if (tg?.initData) {
+      const res = await callFlightApi({ action: "open_case", mode: "casino" });
+      if (!res?.ok) throw new Error(res?.error || "Помилка казино");
+      wonAmount = Number(res.wonCoins);
+      applyPlayerPatch(res.player);
+    } else {
+      // Офлайн-фолбек: той самий зважений розподіл локально
+      let r = Math.random() * CASINO_TOTAL_SEGMENTS;
+      for (const p of CASINO_PRIZES) {
+        r -= p.weight;
+        if (r <= 0) { wonAmount = p.amount; break; }
+      }
+      if (wonAmount == null) wonAmount = CASINO_PRIZES[CASINO_PRIZES.length - 1].amount;
+      playerState.coins = Math.max(0, playerState.coins - CASINO_COST + wonAmount);
+      persistLocal();
+    }
+
+    updateUI();
+
+    // Анімація: крутимо колесо на кілька повних обертів + кут виграного сектора,
+    // так щоб стрілка (зверху, 0°) вказувала саме на цей сектор.
+    const targetSectorAngle = wheelAngleForPrize(wonAmount);
+    const extraSpins = 5 + Math.floor(Math.random() * 3); // 5-7 повних обертів для видовища
+    // Канвас малює сектори починаючи з -90° (верх) за годинниковою стрілкою,
+    // тому щоб сектор під кутом targetSectorAngle опинився під нерухомою
+    // стрілкою зверху, колесо треба повернути на -targetSectorAngle (проти стрілки)
+    // відносно поточного нуля, плюс повні оберти для анімації.
+    wheelCurrentRotation += extraSpins * 360 + (360 - targetSectorAngle);
+    elWheelCanvas.style.transform = `rotate(${wheelCurrentRotation}deg)`;
+
+    await new Promise((resolve) => setTimeout(resolve, 4300));
+
+    const isBig = wonAmount >= 200;
+    setCasinoStatus(
+      isBig ? `🎉 Джекпот! Виграно ${wonAmount} 🪙!` : `Випало ${wonAmount} 🪙`,
+      wonAmount >= CASINO_COST ? "win" : "lose"
+    );
+    if (isBig) {
+      sfxCaseWin();
+      haptic("notification", "success");
+      spawnCoinFeedback(W / 2, H * 0.4, `🎰 +${wonAmount} 🪙`);
+    } else {
+      sfxCoin();
+      haptic(wonAmount >= CASINO_COST ? "notification" : "impact", wonAmount >= CASINO_COST ? "success" : "light");
+    }
+    updateUI();
+  } catch (err) {
+    console.error(err);
+    setCasinoStatus(`Помилка: ${err.message}`, "err");
+  } finally {
+    wheelSpinning = false;
+    elWheelCenterBtn.classList.remove("disabled", "spinning");
+    elWheelCenterLabel.innerHTML = `Крутити<br/>${CASINO_COST} 🪙`;
+  }
+}
+
+if (elWheelCenterBtn) {
+  elWheelCenterBtn.addEventListener("click", spinWheel);
+}
 
 /* ---------------- Leaderboard: all-time + weekly, coins + distance ---------------- */
 let activeLeaderPeriod = "all";
@@ -817,6 +1273,7 @@ async function syncAndFlush() {
     persistLocal();
     updateUI();
     renderInventory();
+    renderMaps();
     await refreshLeaderboards();
     elStartStatus.textContent = "Баланс синхронізовано ✅";
   } catch (err) {
@@ -967,6 +1424,7 @@ updateQuestDot();
 
 const shopScreen = document.getElementById("shop-screen");
 const leadersScreen = document.getElementById("leaders-screen");
+const mapsScreen = document.getElementById("maps-screen");
 const navButtons = document.querySelectorAll(".nav-btn");
 
 let activeTab = "play";
@@ -978,10 +1436,14 @@ function switchTab(tab) {
   shopScreen.classList.toggle("active", tab === "shop");
   leadersScreen.classList.toggle("active", tab === "leaders");
   questsScreen.classList.toggle("active", tab === "quests");
+  mapsScreen.classList.toggle("active", tab === "maps");
   if (tab === "quests") renderQuests();
 
   if (tab === "shop") {
     renderInventory();
+  }
+  if (tab === "maps") {
+    renderMaps();
   }
   if (tab === "leaders") {
     renderLeaders();
@@ -1070,7 +1532,6 @@ const MOVING_PIPE_CHANCE = 0.4;
 
 const FOG_RAMP_SCORE = 40;
 const FOG_MIN_RADIUS = 230;
-const FOG_COLOR = "4, 9, 24";
 
 const BONUS_STAR_CHANCE = 0.12;
 const BONUS_MULTIPLIER_DURATION = 8;
@@ -1289,6 +1750,28 @@ function resetGame() {
   boss = null;
   nextBossScore = BOSS_EVERY;
   resetEvents();
+  // ФІКС БАГУ "турбо/подія не зникає": не покладаємось лише на те, що
+  // resetEvents() -> endEvent() встигне коректно скинути все до нуля.
+  // Якщо попередня подія була активна в момент зміни вкладки (Магазин/Карти/
+  // Завдання) або рівно в момент смерті, updateEvents() могла не встигнути
+  // відпрацювати останній тік (вона виконується лише коли
+  // state==="playing" && activeTab==="play"), через що timeScale/birdScale
+  // лишались "застряглими" на значенні події (напр. x1.35 від турбо) і
+  // переносились у НАСТУПНИЙ забіг. Тому тут усе явно й безумовно обнуляємо.
+  activeEvent = null;
+  eventTimeLeft = 0;
+  eventCooldown = 10 + Math.random() * 6;
+  timeScale = 1;
+  birdScale = 1;
+  birdScaleTarget = 1;
+  bird.radius = BIRD_BASE_RADIUS;
+  windTimer = 0;
+  rainTimer = 0;
+  windFlakes = [];
+  flakeTimer = 0;
+  lastEventId = null;
+  if (elEventPill) elEventPill.classList.remove("active");
+  if (elEventBanner) elEventBanner.classList.remove("show");
   countdownLeft = 3;
   lastCountNum = 0;
   bird.x = Math.min(120, W * 0.26);
@@ -1412,6 +1895,12 @@ function triggerGameOver() {
   elEndScore.textContent = score;
   elEndRunCoins.textContent = runCoins;
   endEvent();
+  // Разом з endEvent() форсуємо timeScale/birdScale до базових значень одразу
+  // після смерті, щоб "застигла" подія на екрані Game Over не малювала труби
+  // й рухомі об'єкти швидше базової швидкості (drawFrozenWorld все одно
+  // малює статичні позиції, але timeScale не повинен переживати стан gameover).
+  timeScale = 1;
+  birdScaleTarget = 1;
   questProgress("run", score, true);
   achProgress("score_100", score, true);
   questProgress("runs", 1);
@@ -1649,28 +2138,56 @@ function drawFirTree(x, baseY, h, color, c = ctx) {
   }
 }
 
+function drawBuildingDecor(x, baseY, h, color, c = ctx) {
+  const w = h * 0.5;
+  const top = baseY - h;
+  c.fillStyle = color;
+  c.fillRect(x - w / 2, top, w, h);
+
+  c.fillStyle = "rgba(255, 255, 255, 0.06)";
+  c.fillRect(x - w / 2, top, w * 0.12, h);
+  c.fillRect(x + w * 0.38, top, w * 0.12, h);
+
+  const rows = Math.max(2, Math.floor(h / 22));
+  const cols = Math.max(2, Math.floor(w / 14));
+  for (let r = 0; r < rows; r++) {
+    for (let col = 0; col < cols; col++) {
+      const wx = x - w / 2 + 6 + col * ((w - 12) / (cols - 1 || 1));
+      const wy = top + 8 + r * ((h - 16) / (rows - 1 || 1));
+      const seed = (r * 7 + col * 13 + Math.round(x)) % 5;
+      c.fillStyle = seed !== 0 ? "#fde68a" : "rgba(255,255,255,0.1)";
+      c.fillRect(wx - 2, wy - 2.5, 4, 5);
+    }
+  }
+}
+
 /* ---------------- Cached layers (performance) ---------------- */
 let bgStatic = null, treeStrips = [], pipePattern = null;
 const TREE_PERIOD = 20;
-const TREE_LAYERS = [
-  { factor: 0.18, off: 50, height: 74, spacing: 58, color: "#17325f" },
-  { factor: 0.42, off: 34, height: 104, spacing: 96, color: "#0c2046" },
-];
+function treeLayersForMap(meta) {
+  return [
+    { factor: 0.18, off: 50, height: 74, spacing: 58, color: meta.decoColorFar },
+    { factor: 0.42, off: 34, height: 104, spacing: 96, color: meta.decoColorNear },
+  ];
+}
 
 function buildCaches() {
+  const meta = currentMap();
+  const TREE_LAYERS = treeLayersForMap(meta);
+
   const c = document.createElement("canvas");
   c.width = Math.ceil(W * dpr); c.height = Math.ceil(H * dpr);
   const g = c.getContext("2d");
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const sky = g.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, "#050b1c"); sky.addColorStop(0.55, "#0d1f47"); sky.addColorStop(1, "#183366");
+  sky.addColorStop(0, meta.sky[0]); sky.addColorStop(0.55, meta.sky[1]); sky.addColorStop(1, meta.sky[2]);
   g.fillStyle = sky; g.fillRect(0, 0, W, H);
   for (const st of stars) {
     g.fillStyle = `rgba(255, 255, 255, ${st.a})`;
     g.beginPath(); g.arc(st.x * W, st.y * H, st.r, 0, Math.PI * 2); g.fill();
   }
-  g.fillStyle = "#fef08a"; g.beginPath(); g.arc(W * 0.82, H * 0.16, 28, 0, Math.PI * 2); g.fill();
-  g.fillStyle = "#1e3a6e"; g.beginPath();
+  g.fillStyle = meta.moon; g.beginPath(); g.arc(W * 0.82, H * 0.16, 28, 0, Math.PI * 2); g.fill();
+  g.fillStyle = meta.groundBody; g.beginPath();
   g.moveTo(0, H); g.lineTo(0, H - 95);
   g.quadraticCurveTo(W * 0.3, H - 145, W * 0.65, H - 90);
   g.quadraticCurveTo(W * 0.85, H - 65, W, H - 105);
@@ -1688,8 +2205,13 @@ function buildCaches() {
       const h2 = ((i * 7919 + 12345) % 233280) / 233280;
       const x = i * L.spacing + L.spacing / 2 + (h2 - 0.5) * L.spacing * 0.5;
       const th = L.height * (0.72 + h1 * 0.6);
-      drawFirTree(x, h - 2, th, L.color, tg);
-      drawFirTree(x - w, h - 2, th, L.color, tg);
+      if (meta.decoType === "buildings") {
+        drawBuildingDecor(x, h - 2, th, L.color, tg);
+        drawBuildingDecor(x - w, h - 2, th, L.color, tg);
+      } else {
+        drawFirTree(x, h - 2, th, L.color, tg);
+        drawFirTree(x - w, h - 2, th, L.color, tg);
+      }
     }
     return { c: tc, w, h };
   });
@@ -1699,14 +2221,15 @@ function buildCaches() {
 
 function buildPipePattern() {
   pipePattern = null;
+  const meta = currentMap();
   try {
     const w = PIPE_WIDTH, th = 28;
     const tc = document.createElement("canvas");
     tc.width = Math.ceil(w * dpr); tc.height = Math.ceil(th * dpr);
     const g = tc.getContext("2d");
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.fillStyle = "#f8fafc"; g.fillRect(0, 0, w, th);
-    g.fillStyle = "#ef4444";
+    g.fillStyle = meta.pipeBody; g.fillRect(0, 0, w, th);
+    g.fillStyle = meta.pipeStripe;
     for (let sy = -w; sy < th; sy += 28) {
       g.beginPath();
       g.moveTo(0, sy); g.lineTo(w, sy + w * 0.65); g.lineTo(w, sy + w * 0.65 + 13); g.lineTo(0, sy + 13);
@@ -1741,6 +2264,8 @@ function trackPerf(ms) {
 }
 
 function drawBackground(time) {
+  const meta = currentMap();
+  const TREE_LAYERS = treeLayersForMap(meta);
   if (bgStatic) ctx.drawImage(bgStatic, 0, 0, W, H);
 
   for (let i = 0; i < TREE_LAYERS.length; i++) {
@@ -1750,7 +2275,7 @@ function drawBackground(time) {
     for (let x = -((bgScroll * L.factor) % st.w); x < W; x += st.w) ctx.drawImage(st.c, x, y, st.w, st.h);
   }
 
-  ctx.fillStyle = "#e2e8f0";
+  ctx.fillStyle = meta.groundTop;
   ctx.fillRect(0, H - 36, W, 36);
 
   if (stormLevel > 0.01) {
@@ -1761,13 +2286,14 @@ function drawBackground(time) {
 
 function drawCandyPipe(x, y, w, h, isTop) {
   if (h <= 0) return;
+  const meta = currentMap();
   if (pipePattern && w === PIPE_WIDTH) {
     ctx.save();
     ctx.translate(x, y);
     ctx.fillStyle = pipePattern;
     ctx.fillRect(0, 0, w, h);
     ctx.restore();
-    ctx.fillStyle = "#16a34a";
+    ctx.fillStyle = meta.pipeCap;
     ctx.beginPath();
     ctx.roundRect(x - 5, isTop ? y + h - 16 : y, w + 10, 16, 6);
     ctx.fill();
@@ -1778,10 +2304,10 @@ function drawCandyPipe(x, y, w, h, isTop) {
   ctx.rect(x, y, w, h);
   ctx.clip();
 
-  ctx.fillStyle = "#f8fafc";
+  ctx.fillStyle = meta.pipeBody;
   ctx.fillRect(x, y, w, h);
 
-  ctx.fillStyle = "#ef4444";
+  ctx.fillStyle = meta.pipeStripe;
   const step = 28;
   for (let sy = y - w; sy < y + h + w; sy += step) {
     ctx.beginPath();
@@ -1802,7 +2328,7 @@ function drawCandyPipe(x, y, w, h, isTop) {
   ctx.restore();
 
   const capY = isTop ? y + h - 16 : y;
-  ctx.fillStyle = "#16a34a";
+  ctx.fillStyle = meta.pipeCap;
   ctx.beginPath();
   ctx.roundRect(x - 5, capY, w + 10, 16, 6);
   ctx.fill();
@@ -1905,13 +2431,14 @@ function drawFog(forScore) {
   if (radius >= W) return;
 
   const startX = bird.x;
-  const key = `${Math.round(startX)}_${Math.round(radius)}_${H}`;
+  const meta = currentMap();
+  const key = `${Math.round(startX)}_${Math.round(radius)}_${H}_${meta.fogColor}`;
   if (key !== cachedFogKey) {
     cachedFogKey = key;
     const grad = ctx.createLinearGradient(startX, 0, startX + radius, 0);
-    grad.addColorStop(0, `rgba(${FOG_COLOR}, 0)`);
-    grad.addColorStop(0.5, `rgba(${FOG_COLOR}, 0)`);
-    grad.addColorStop(1, `rgba(${FOG_COLOR}, 0.96)`);
+    grad.addColorStop(0, `rgba(${meta.fogColor}, 0)`);
+    grad.addColorStop(0.5, `rgba(${meta.fogColor}, 0)`);
+    grad.addColorStop(1, `rgba(${meta.fogColor}, 0.96)`);
     cachedFogGrad = grad;
   }
   ctx.fillStyle = cachedFogGrad;
@@ -2136,6 +2663,14 @@ function updateAndRender(timestamp) {
     ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
   }
   ctx.fill();
+
+  // ФІКС: гарантуємо, що поза ігровим кадром (не playing або не на табі
+  // "Грати") подія жорстко вважається неактивною для розрахунку dt нижче,
+  // навіть якщо з якоїсь причини updateEvents() у цьому кадрі взагалі
+  // не викликався і не встиг сам себе скинути.
+  if (!(state === "playing" && activeTab === "play") && activeEvent) {
+    endEvent();
+  }
 
   if (state === "playing" && activeTab === "play") {
     updateEvents(realDt);
@@ -2420,6 +2955,7 @@ buildCaches();
 requestAnimationFrame(updateAndRender);
 syncAndFlush();
 refreshLeaderboards();
+renderMaps();
 
 /* ---------------- Щоденна серія входів (Streak) ---------------- */
 const STREAK_KEY = `cf_streak_${userIdKey}`;
