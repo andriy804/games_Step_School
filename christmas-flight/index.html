@@ -72,7 +72,7 @@
             <div class="case-icon">🎁</div>
             <div class="case-title">Новорічний кейс</div>
             <div class="case-sub">Випадає Yevhen або Yulia</div>
-            <button class="btn case-btn" id="open-case-btn" type="button">Відкрити за 10 🪙</button>
+            <button class="btn case-btn" id="open-case-btn" type="button">Відкрити за 100 🪙</button>
             <div class="case-status" id="case-status"></div>
           </div>
           <div class="case-roulette-wrap hidden" id="case-roulette-wrap">
@@ -80,6 +80,22 @@
             <div class="case-roulette-track" id="case-roulette-track"></div>
           </div>
         </div>
+
+        <div class="casino-section">
+          <div class="casino-card">
+            <div class="casino-title">🎰 Казино — Колесо фортуни</div>
+            <div class="casino-sub">Крутни за 200 🪙 і виграй до 1000 🪙!</div>
+            <div class="wheel-wrap">
+              <div class="wheel-pointer"></div>
+              <canvas id="wheel-canvas" width="280" height="280"></canvas>
+              <div class="wheel-center" id="wheel-center-btn">
+                <span id="wheel-center-label">Крутити<br/>200 🪙</span>
+              </div>
+            </div>
+            <div class="casino-status" id="casino-status"></div>
+          </div>
+        </div>
+
         <div class="inventory-section">
           <div class="screen-header" style="font-size:18px;margin-top:4px;">Інвентар</div>
           <div class="inventory-grid" id="inventory-grid"></div>
@@ -91,6 +107,10 @@
           <div class="title">📰 Новини оновлення</div>
           <div class="news-subtitle">Що нового додано в Christmas Flight:</div>
           <div class="news-list">
+            <div class="news-item">
+              <div class="news-item-title">🗺️ Нова карта: Зимове місто</div>
+              <div class="news-item-desc">Відкривай другу локацію в «Картах» — нічне місто з гірляндами на вікнах замість лісу.</div>
+            </div>
             <div class="news-item">
               <div class="news-item-title">🎁 Подарунковий бум</div>
               <div class="news-item-desc">Частіше з’являються x2-зірки й щити, а також подарункові коробки з монетами та бустами!</div>
@@ -124,6 +144,11 @@
         <div id="achievements-list"></div>
       </div>
 
+      <div class="tab-screen" id="maps-screen">
+        <div class="screen-header">Карти</div>
+        <div class="map-grid" id="map-grid"></div>
+      </div>
+
       <div class="tab-screen" id="leaders-screen">
         <div class="screen-header">Таблиця лідерів</div>
         <div class="leader-tabs">
@@ -150,6 +175,7 @@
       <button class="nav-btn active" data-tab="play" id="nav-play" type="button"><span>🎮</span><span>Грати</span></button>
       <button class="nav-btn" data-tab="shop" id="nav-shop" type="button"><span>🛒</span><span>Магазин</span></button>
       <button class="nav-btn" data-tab="quests" id="nav-quests" type="button"><span>📋</span><span>Завдання</span><span class="nav-dot" id="quest-dot"></span></button>
+      <button class="nav-btn" data-tab="maps" id="nav-maps" type="button"><span>🗺️</span><span>Карти</span></button>
       <button class="nav-btn" data-tab="leaders" id="nav-leaders" type="button"><span>🏆</span><span>Лідери</span></button>
     </nav>
   </div>
