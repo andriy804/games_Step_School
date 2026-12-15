@@ -1514,6 +1514,7 @@ let coins = [];
 let bonusStars = [];
 let giftBoxes = [];
 let lastTime = 0;
+let frameRequestId = null;
 let spawnTimer = 0;
 
 const GRAVITY = 1050;
@@ -1555,7 +1556,6 @@ let nextBossScore = BOSS_EVERY;
 const EVENTS = [
   { id: "slowmo",  title: "🐌 Слоумо",   desc: "Уся гра пішла в сповільнену зйомку",          timeScale: 0.55 },
   { id: "flea",    title: "🦟 Блоха",    desc: "Ти став крихітним, як блоха",                   birdScale: 0.5 },
-  { id: "turbo",   title: "🚀 Турбо",    desc: "Усе летить швидше, зате монети x2",            timeScale: 1.35, coinMult: 2 },
   { id: "moon",    title: "🌙 Місяць",   desc: "Місячна гравітація: стрибки вищі й плавніші",  gravityScale: 0.5 },
   { id: "heavy",   title: "🪨 Важкий день", desc: "Гравітація сильніша, зате монети x2",        gravityScale: 1.4, coinMult: 2 },
   { id: "gold",    title: "💰 Золота лихоманка", desc: "Монети сиплються дощем і дають x2",     coinRain: true, coinMult: 2 },
@@ -1568,7 +1568,6 @@ const EVENTS = [
   { id: "snowwind", title: "❄️ Зимовий вітер", desc: "Сніжки летять горизонтально й збивають з курсу",  snowWind: true, coinMult: 2 },
   { id: "giftboom", title: "🎁 Подарунковий бум", desc: "Частіше з’являються x2-зірки, щити та коробки з монетами", giftBoom: true, coinMult: 2 },
   { id: "blizzard", title: "🌪️ Хурделиця", desc: "Сильні пориви хурделиці підкидають і зносять з траєкторії", blizzard: true, coinMult: 2 },
-  { id: "rhythm",   title: "⚡ Прискорений ритм", desc: "Динамічний темп польоту та подвійні монети", timeScale: 1.25, coinMult: 2 },
 ];
 const EVENT_DURATION = 10;
 const EVENT_MIN_GAP = 12;
@@ -2630,6 +2629,15 @@ function drawStorm(dt) {
   ctx.restore();
 }
 
+function scheduleGameFrame() {
+  if (document.hidden || frameRequestId !== null) return;
+
+  frameRequestId = requestAnimationFrame((timestamp) => {
+    frameRequestId = null;
+    updateAndRender(timestamp);
+  });
+}
+
 function updateAndRender(timestamp) {
   const frameMs = timestamp - lastTime;
   const rawDt = Math.min(0.05, frameMs / 1000 || 0.016);
@@ -2922,14 +2930,21 @@ function updateAndRender(timestamp) {
     ctx.fillRect(0, 0, W, H);
     ctx.restore();
   }
-  if (!document.hidden) requestAnimationFrame(updateAndRender);
+  scheduleGameFrame();
 }
 
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) {
-    lastTime = performance.now();
-    requestAnimationFrame(updateAndRender);
+  if (document.hidden) {
+    if (frameRequestId !== null) {
+      cancelAnimationFrame(frameRequestId);
+      frameRequestId = null;
+    }
+    return;
   }
+
+  // Не враховуємо час, поки вкладка була прихована.
+  lastTime = performance.now();
+  scheduleGameFrame();
 });
 
 canvas.addEventListener("pointerdown", (e) => {
@@ -2952,7 +2967,8 @@ canvas.addEventListener("pointerdown", startMusic, { once: true });
 
 cachesReady = true;
 buildCaches();
-requestAnimationFrame(updateAndRender);
+lastTime = performance.now();
+scheduleGameFrame();
 syncAndFlush();
 refreshLeaderboards();
 renderMaps();
