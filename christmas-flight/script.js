@@ -23,6 +23,100 @@ const myUsername = tgUser?.username || null;
 const myTelegramId = tgUser?.id ? Number(tgUser.id) : null;
 const isDeveloper = !!(myUsername && myUsername.toLowerCase() === DEVELOPER_USERNAME.toLowerCase());
 
+/* ---------------- Реакція на провал та серію спроб ---------------- */
+class FailReactionSystem {
+  constructor(options = {}) {
+    this.rapidWindowMs = options.rapidWindowMs ?? 60_000;
+    this.rapidThreshold = options.rapidThreshold ?? 3;
+    this.instantFailSeconds = options.instantFailSeconds ?? 2;
+    this.nearBestDelta = options.nearBestDelta ?? 2;
+    this.goodRunScore = options.goodRunScore ?? 15;
+
+    this.failTimestamps = [];
+    this.lastPhraseByCategory = new Map();
+
+    this.phrases = {
+      instantFail: [
+        "Ого, це був рекорд по швидкості розігріву — навіть сніг не встиг охолонути!",
+        "Схоже, кнопка стрибка вирішила перевірити реакцію першою. Спробуємо ще раз спокійніше?",
+        "Новорічний спринт почався надто бадьоро — давай зробимо дубль два."
+      ],
+      rapidStreak: [
+        "Три спроби поспіль — це вже справжній марафон! Глибокий вдих, і наступний забіг точно піде плавніше.",
+        "Кнопку перезапуску вже можна номінувати на MVP цього вечора. Ще один захід?",
+        "Швидкий темп — це круто, але інколи краще зловити ритм. Погнали ще раз!"
+      ],
+      nearBest: [
+        "Ой-ой, рекорд буквально махав рукою поруч! Ще трохи — і планка впаде.",
+        "Дуже близько до найкращого результату! Такі забіги зазвичай означають, що форма вже є.",
+        "Майже! Ще один чистий прохід — і буде новий особистий максимум."
+      ],
+      goodRun: [
+        "Солідний політ! Святковий вайб тримався до останнього.",
+        "Гарний темп — перешкоди довелося добряче постаратися, щоб зупинити тебе.",
+        "Міцний забіг! Можна перевести подих і спробувати побити цей результат."
+      ],
+      general: [
+        "Ну що ж, ялинка на місці, сніг іде — час для ще однієї спроби.",
+        "Не той кут — не біда, траса нікуди не втекла.",
+        "Маленька пауза, і знову в політ!"
+      ]
+    };
+  }
+
+  onFail({ score = 0, bestScore = 0, durationSec = 0, nowMs = Date.now() }) {
+    this.failTimestamps = this.failTimestamps.filter(
+      (ts) => nowMs - ts <= this.rapidWindowMs
+    );
+    this.failTimestamps.push(nowMs);
+
+    const streakCount = this.failTimestamps.length;
+    const isInstantFail = score <= 1 || durationSec <= this.instantFailSeconds;
+    const isNearBest =
+      bestScore > 0 && score < bestScore && bestScore - score <= this.nearBestDelta;
+    const isGoodRun = score >= this.goodRunScore;
+
+    let category = "general";
+    if (isInstantFail) {
+      category = "instantFail";
+    } else if (streakCount >= this.rapidThreshold) {
+      category = "rapidStreak";
+    } else if (isNearBest) {
+      category = "nearBest";
+    } else if (isGoodRun) {
+      category = "goodRun";
+    }
+
+    const phrase = this._pickUniquePhrase(category);
+    return { category, phrase, streakCount };
+  }
+
+  resetStreak() {
+    this.failTimestamps = [];
+  }
+
+  _pickUniquePhrase(category) {
+    const list = this.phrases[category] || this.phrases.general;
+    if (list.length === 1) return list[0];
+
+    const lastUsed = this.lastPhraseByCategory.get(category);
+    const candidates = list.filter((item) => item !== lastUsed);
+    const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+
+    this.lastPhraseByCategory.set(category, chosen);
+    return chosen;
+  }
+}
+
+const failReactions = new FailReactionSystem({
+  rapidWindowMs: 60_000,
+  rapidThreshold: 3,
+  instantFailSeconds: 2,
+  nearBestDelta: 2,
+  goodRunScore: 15
+});
+let runStartPerfMs = 0;
+
 /* ---------------- Settings (vibration, SFX volume, music volume) ---------------- */
 const SETTINGS_KEY = "cf_settings";
 const settings = (() => {
@@ -91,6 +185,7 @@ const elStartCoins = document.getElementById("start-coins");
 const elStartBest = document.getElementById("start-best");
 const elStartStatus = document.getElementById("start-status");
 const elSaveMsg = document.getElementById("save-msg");
+const elFailReactionText = document.getElementById("fail-reaction-text");
 const elEndScore = document.getElementById("end-score");
 const elEndRunCoins = document.getElementById("end-run-coins");
 const elEndTotalCoins = document.getElementById("end-total-coins");
@@ -184,7 +279,7 @@ let musicGainNode = null;
 let musicStarted = false;
 let melodyTimer = null;
 let melodyIndex = 0;
-let beatPulse = 0; // 1 on every melody note, decays to 0 (drives the garland blinking)
+let beatPulse = 0;
 
 const MELODY_NOTES = [
   523.25, 587.33, 659.25, 587.33, 523.25, 440.00, 493.88, 440.00,
@@ -493,7 +588,6 @@ async function openCase() {
       wonSkin = res.wonSkin;
       applyPlayerPatch(res.player);
     } else {
-      // Offline fallback so the feature still works outside Telegram during testing.
       wonSkin = CASE_POOL[Math.floor(Math.random() * CASE_POOL.length)];
       playerState.coins -= 10;
       if (!playerState.unlockedSkins.includes(wonSkin)) playerState.unlockedSkins.push(wonSkin);
@@ -519,8 +613,8 @@ elOpenCaseBtn.addEventListener("click", openCase);
 renderInventory();
 
 /* ---------------- Leaderboard: all-time + weekly, coins + distance ---------------- */
-let activeLeaderPeriod = "all";  // "all" | "weekly"
-let activeLeaderSort = "coins";  // "coins" | "best_score"
+let activeLeaderPeriod = "all";
+let activeLeaderSort = "coins";
 const LB_LIMIT = 100;
 const lb = { all: { coins: null, best_score: null }, weekly: { coins: null, best_score: null } };
 const lbRank = { all: {}, weekly: {} };
@@ -536,7 +630,6 @@ function esc(v) {
 }
 function medal(rank) { return rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : `#${rank}`; }
 
-// Weekly table resets every Monday 00:00 UTC (the server must use the same boundary).
 function nextWeeklyReset() {
   const n = new Date();
   const daysToMon = ((8 - n.getUTCDay()) % 7) || 7;
@@ -573,7 +666,7 @@ function leaderRowHtml(rank, item, isMe, pinned, isTargetAbove = false) {
 }
 
 function renderLeaders() {
-  if (activeTab !== "leaders") return; // don't rebuild 100 rows in the background
+  if (activeTab !== "leaders") return;
   const period = activeLeaderPeriod, sort = activeLeaderSort;
   elWeeklyNote.classList.toggle("hidden", period !== "weekly");
   if (period === "weekly") updateResetTimer();
@@ -615,7 +708,6 @@ function renderLeaders() {
     return leaderRowHtml(idx + 1, item, isMe, false, isTargetAbove);
   }).join("");
 
-  // If I'm not in the visible list, pin my own row at the bottom.
   const amIInList = myTelegramId && list.some((item) => Number(item.telegram_id) === myTelegramId);
   let pinnedHtml = "";
   const my = lbRank[period][sort];
@@ -631,7 +723,6 @@ function renderLeaders() {
   elLeadersList.innerHTML = rowsHtml + pinnedHtml;
 }
 
-// Tap on @username -> open that person's Telegram profile.
 function openProfile(username) {
   if (!username) return;
   const url = `https://t.me/${encodeURIComponent(username)}`;
@@ -649,7 +740,6 @@ elLeadersList.addEventListener("click", (e) => {
 async function fetchLeaders(period, sort) {
   const res = await callFlightApi({ action: "leaders", sortBy: sort, period, limit: LB_LIMIT });
   if (!res) return;
-  // Guard: an old server ignores `period` and would show all-time data as "weekly".
   if (period === "weekly" && res.period !== "weekly") throw new Error("weekly_unsupported");
   if (Array.isArray(res.leaders)) {
     lb[period][sort] = res.leaders;
@@ -787,9 +877,9 @@ const QUEST_POOL = [
   { id: "near",   icon: "😮", label: "Зробити {t} «Майже!»", t: [2, 3, 5], r: 10 },
   { id: "runs",   icon: "🎮", label: "Зіграти {t} забігів", t: [3, 5, 7], r: 8 },
 ];
-const QUEST_BONUS = 15; // за всі три завдання
+const QUEST_BONUS = 15;
 const QUEST_KEY = `cf_quests_${userIdKey}`;
-const questDay = () => Math.floor(Date.now() / 86400000); // доба за UTC
+const questDay = () => Math.floor(Date.now() / 86400000);
 let questCache = { day: -1, list: [] };
 function dailyQuestList(day) {
   let s = (day * 2654435761) % 4294967296;
@@ -870,7 +960,7 @@ elQuestsList.addEventListener("click", (e) => {
   playerState.pendingCoins += reward;
   persistLocal(); saveQuests(); updateUI(); renderQuests(); updateQuestDot();
   sfxCoin(); haptic("notification", "success");
-  syncAndFlush(); // відправляє pendingCoins на сервер
+  syncAndFlush();
 });
 document.addEventListener("visibilitychange", saveQuests);
 updateQuestDot();
@@ -969,46 +1059,38 @@ const JUMP_VEL = -380;
 const PIPE_WIDTH = 66;
 const SPAWN_INTERVAL = 1.95;
 
-// Difficulty ramps smoothly from score 0 up to DIFFICULTY_RAMP_SCORE, then holds.
 const DIFFICULTY_RAMP_SCORE = 30;
 const PIPE_SPEED_BASE = 185;
 const PIPE_SPEED_MAX = 265;
 const PIPE_GAP_BASE = 225;
 const PIPE_GAP_MIN = 155;
 
-// Moving pipes start appearing once the run reaches this score.
 const MOVING_PIPES_START_SCORE = 15;
 const MOVING_PIPE_CHANCE = 0.4;
 
-// Fog of war: how far ahead stays visible shrinks as score grows.
 const FOG_RAMP_SCORE = 40;
 const FOG_MIN_RADIUS = 230;
 const FOG_COLOR = "4, 9, 24";
 
-// x2 coin bonus star.
 const BONUS_STAR_CHANCE = 0.12;
 const BONUS_MULTIPLIER_DURATION = 8;
 
-// Shield bonus: brief invulnerability against pipes/gifts (not against flying off-screen).
 const SHIELD_CHANCE = 0.07;
 const SHIELD_DURATION = 5;
 let shields = [];
 let shieldActive = false;
 let shieldTimeLeft = 0;
 
-// Santa miniboss: every BOSS_EVERY points Santa's sleigh drops walls of gifts to fly around.
-const BOSS_EVERY = 50;      // score step between boss fights
-const BOSS_WAVES = 6;       // gift walls per fight
-const BOSS_WAVE_INTERVAL = 1.15; // seconds between walls
-const BOSS_GAP = 205;       // gap height in a gift wall (px)
-const BOSS_REWARD = 15;     // coins for beating the boss
-const GIFT = 42;            // gift box size (px)
+const BOSS_EVERY = 50;
+const BOSS_WAVES = 6;
+const BOSS_WAVE_INTERVAL = 1.15;
+const BOSS_GAP = 205;
+const BOSS_REWARD = 15;
+const GIFT = 42;
 let boss = null;
 let nextBossScore = BOSS_EVERY;
 
 /* ---------------- Random events ---------------- */
-// Every EVENT_MIN_GAP..EVENT_MAX_GAP seconds of play a random event fires for EVENT_DURATION seconds.
-// To add a new one: push an object here (timeScale = game speed, birdScale = player size).
 const EVENTS = [
   { id: "slowmo",  title: "🐌 Слоумо",   desc: "Уся гра пішла в сповільнену зйомку",          timeScale: 0.55 },
   { id: "flea",    title: "🦟 Блоха",    desc: "Ти став крихітним, як блоха",                   birdScale: 0.5 },
@@ -1034,10 +1116,8 @@ const BIRD_BASE_RADIUS = 22;
 let activeEvent = null, eventTimeLeft = 0, eventCooldown = 12;
 let timeScale = 1, birdScale = 1, birdScaleTarget = 1;
 let windTimer = 0, rainTimer = 0, lastEventId = null;
-let windFlakes = [], flakeTimer = 0; // "Зимовий вітер": сніжки, що летять горизонтально
-// Coin multiplier = bonus star (x2) * active event multiplier.
+let windFlakes = [], flakeTimer = 0;
 function coinMul() { return coinMultiplier * (activeEvent?.coinMult || 1); }
-// Fog event forces the late-game fog radius; the boss fight always disables fog.
 function fogScore() {
   if (boss) return 0;
   return activeEvent?.fog ? Math.max(score, FOG_RAMP_SCORE) : score;
@@ -1082,7 +1162,7 @@ function resetEvents() {
   endEvent();
   birdScale = 1;
   bird.radius = BIRD_BASE_RADIUS;
-  eventCooldown = 10 + Math.random() * 6; // first event comes a bit earlier
+  eventCooldown = 10 + Math.random() * 6;
 }
 function updateEvents(realDt) {
   if (activeEvent) {
@@ -1097,7 +1177,6 @@ function updateEvents(realDt) {
   bird.radius = BIRD_BASE_RADIUS * birdScale;
 }
 
-// "Зимовий вітер": сніжки летять горизонтально й штовхають гравця вбік від себе.
 function updateWindFlakes(dt) {
   flakeTimer -= dt;
   if (flakeTimer <= 0) {
@@ -1116,7 +1195,7 @@ function updateWindFlakes(dt) {
     ctx.fillStyle = "#fff";
     ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
     if (Math.hypot(bird.x - f.x, bird.y - f.y) < bird.radius * 0.8 + f.r) {
-      bird.vy += (f.y < bird.y ? 1 : -1) * 150; // штовхає в бік від сніжки
+      bird.vy += (f.y < bird.y ? 1 : -1) * 150;
       spawnCoinFeedback(bird.x + 30, bird.y, "❄️");
       haptic("impact", "light");
       windFlakes.splice(i, 1);
@@ -1138,17 +1217,15 @@ function currentPipeGap(forScore) {
 }
 function currentFogRadius(forScore) {
   const t = Math.max(0, Math.min(1, forScore / FOG_RAMP_SCORE));
-  const maxRadius = W * 1.15; // effectively "no fog" at low score
+  const maxRadius = W * 1.15;
   return maxRadius - t * (maxRadius - FOG_MIN_RADIUS);
 }
 
 let coinMultiplier = 1;
 let multiplierTimeLeft = 0;
 
-// Near-miss combo: flying within this many px of a pipe's edge earns a bonus coin.
 const NEAR_MISS_CLEARANCE = 12;
 
-// Particles (flight trail + death burst), parallax scroll and score-based weather.
 let particles = [];
 let trailAcc = 0;
 let birdDead = false;
@@ -1160,7 +1237,6 @@ let auroraLevel = 0;
 const STORM_SCORE = 20;
 const AURORA_SCORE = 40;
 
-// Countdown before every run, and record tracking.
 let countdownLeft = 0;
 let lastCountNum = 0;
 let runStartBest = 0;
@@ -1181,7 +1257,6 @@ function recordConfetti() {
   }
 }
 
-// Every point goes through here: score "bounce" animation + one-time record celebration.
 function addScore(n = 1) {
   score += n;
   elLiveScore.textContent = String(score);
@@ -1206,6 +1281,7 @@ function resetGame() {
   resize();
   score = 0;
   runCoins = 0;
+  runStartPerfMs = performance.now();
   elLiveScore.textContent = "0";
   elLiveScore.classList.remove("bump", "record");
   runStartBest = playerState.bestScore;
@@ -1237,6 +1313,7 @@ function resetGame() {
   shieldActive = false;
   shieldTimeLeft = 0;
   elShieldPill.classList.remove("active");
+  if (elFailReactionText) elFailReactionText.textContent = "";
   state = "countdown";
   updateUI();
   startScreen.classList.add("hidden");
@@ -1315,6 +1392,21 @@ function spawnPipeAndCoin() {
 function triggerGameOver() {
   if (state === "gameover") return;
   state = "gameover";
+
+  const durationSec = runStartPerfMs > 0 ? (performance.now() - runStartPerfMs) / 1000 : 0;
+  const bestForReaction = Math.max(runStartBest, playerState.bestScore);
+  const { phrase } = failReactions.onFail({
+    score,
+    bestScore: bestForReaction,
+    durationSec
+  });
+  if (score > bestForReaction) {
+    failReactions.resetStreak();
+  }
+  if (elFailReactionText) {
+    elFailReactionText.textContent = phrase;
+  }
+
   sfxCrash();
   haptic("notification", "error");
   elEndScore.textContent = score;
@@ -1368,11 +1460,9 @@ function drawGift(g) {
   ctx.strokeRect(x + 1, y + 1, s - 2, s - 2);
 }
 
-// Santa in a sleigh pulled by a reindeer, facing left.
 function drawSanta(x, y) {
   ctx.save();
   ctx.translate(x, y);
-  // reindeer
   ctx.fillStyle = "#8b5a2b";
   ctx.beginPath(); ctx.ellipse(-62, 2, 16, 9, 0, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(-80, -8, 7, 0, Math.PI * 2); ctx.fill();
@@ -1382,12 +1472,10 @@ function drawSanta(x, y) {
   ctx.beginPath(); ctx.moveTo(-80, -14); ctx.lineTo(-84, -24); ctx.moveTo(-77, -14); ctx.lineTo(-73, -24); ctx.stroke();
   ctx.strokeStyle = "#fde047";
   ctx.beginPath(); ctx.moveTo(-48, 2); ctx.lineTo(-20, 6); ctx.stroke();
-  // sleigh
   ctx.fillStyle = "#b91c1c";
   ctx.beginPath(); ctx.roundRect(-24, -4, 52, 20, [4, 4, 12, 12]); ctx.fill();
   ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(-28, 24); ctx.lineTo(30, 24); ctx.quadraticCurveTo(38, 24, 36, 14); ctx.stroke();
-  // Santa
   ctx.fillStyle = "#dc2626";
   ctx.beginPath(); ctx.arc(2, -10, 11, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = "#fcd9b6";
@@ -1401,8 +1489,6 @@ function drawSanta(x, y) {
   ctx.restore();
 }
 
-// Runs the whole fight: trigger at score 50/100/..., wait for pipes to clear, Santa flies in,
-// drops BOSS_WAVES gift walls, flies away, then pays the reward once every gift is behind us.
 function updateBoss(dt, speed) {
   if (!boss && score >= nextBossScore) {
     boss = { phase: "wait", x: W + 150, y: 64, wave: 0, timer: 0, t: 0, gifts: [], lastGap: H * 0.48, passed: {} };
@@ -1536,7 +1622,6 @@ function drawCountdown() {
   ctx.restore();
 }
 
-// One fir tree: three stacked triangles, a trunk and a little snow on each tier.
 function drawFirTree(x, baseY, h, color, c = ctx) {
   const w = h * 0.58;
   c.fillStyle = color;
@@ -1573,7 +1658,6 @@ const TREE_LAYERS = [
 ];
 
 function buildCaches() {
-  // static part of the sky: gradient, stars, moon, hill
   const c = document.createElement("canvas");
   c.width = Math.ceil(W * dpr); c.height = Math.ceil(H * dpr);
   const g = c.getContext("2d");
@@ -1593,7 +1677,6 @@ function buildCaches() {
   g.lineTo(W, H); g.fill();
   bgStatic = c;
 
-  // tree rows are pre-drawn as a repeating strip and just scrolled
   treeStrips = TREE_LAYERS.map((L) => {
     const w = TREE_PERIOD * L.spacing, h = Math.ceil(L.height * 1.4) + 4;
     const tc = document.createElement("canvas");
@@ -1606,7 +1689,7 @@ function buildCaches() {
       const x = i * L.spacing + L.spacing / 2 + (h2 - 0.5) * L.spacing * 0.5;
       const th = L.height * (0.72 + h1 * 0.6);
       drawFirTree(x, h - 2, th, L.color, tg);
-      drawFirTree(x - w, h - 2, th, L.color, tg); // wrap-around so the strip tiles seamlessly
+      drawFirTree(x - w, h - 2, th, L.color, tg);
     }
     return { c: tc, w, h };
   });
@@ -1614,7 +1697,6 @@ function buildCaches() {
   buildPipePattern();
 }
 
-// Candy-cane pipe body = one small repeating tile instead of ~20 paths per pipe per frame.
 function buildPipePattern() {
   pipePattern = null;
   try {
@@ -1644,7 +1726,6 @@ function buildPipePattern() {
   }
 }
 
-// If frames get slow, drop quality step by step instead of freezing.
 function trackPerf(ms) {
   if (state !== "playing" || settingsOpen || !(ms > 0) || ms > 200) return;
   perfAvg = perfAvg * 0.92 + ms * 0.08;
@@ -1817,7 +1898,6 @@ function drawShieldOrb(s, dt) {
   ctx.restore();
 }
 
-// Vignette that hides pipes beyond a score-dependent radius ahead of the bird.
 let cachedFogGrad = null;
 let cachedFogKey = "";
 function drawFog(forScore) {
@@ -1862,7 +1942,6 @@ function drawFallbackCharacter(color) {
   ctx.fill();
 }
 
-// The skin PNG may be huge; downscale it once to a small sprite and draw that every frame.
 function skinSprite(rec) {
   if (rec.sprite && rec.spriteDpr === dpr) return rec.sprite;
   const img = rec.img, box = Math.round(84 * dpr);
@@ -1922,7 +2001,6 @@ function drawPlayer(dt) {
   ctx.restore();
 }
 
-// Frozen snapshot of the world, drawn while the death animation plays.
 function drawFrozenWorld() {
   for (const p of pipes) {
     const gy = p.drawGapY ?? p.gapY;
@@ -2029,8 +2107,8 @@ function updateAndRender(timestamp) {
   const frameMs = timestamp - lastTime;
   const rawDt = Math.min(0.05, frameMs / 1000 || 0.016);
   trackPerf(frameMs);
-  let dt = settingsOpen ? 0 : rawDt; // game is paused while the settings panel is open
-  const realDt = dt; // real time, unaffected by slow-mo / turbo events
+  let dt = settingsOpen ? 0 : rawDt;
+  const realDt = dt;
   lastTime = timestamp;
 
   const weatherK = Math.min(1, dt * 1.2);
@@ -2085,9 +2163,8 @@ function updateAndRender(timestamp) {
     bird.y += bird.vy * dt;
 
     const speedNow = currentPipeSpeed(score);
-    questProgress("meters", speedNow * dt / 50); // ~4 м/с
+    questProgress("meters", speedNow * dt / 50);
 
-    // Regular pipes pause while Santa's fight is on.
     if (!boss) spawnTimer += dt;
     if (!boss && spawnTimer >= SPAWN_INTERVAL) {
       spawnTimer = 0;
@@ -2274,7 +2351,7 @@ function updateAndRender(timestamp) {
     if (activeEvent?.snowWind) updateWindFlakes(dt);
     if (state === "playing") updateBoss(dt, speedNow);
     spawnTrail(dt, speedNow);
-    drawFog(fogScore()); // no fog during the boss fight so gifts stay readable
+    drawFog(fogScore());
     updateAndDrawFeedback(dt);
 
     if (state === "playing" && (bird.y + bird.radius >= H - 36 || bird.y - bird.radius <= 0)) {
@@ -2288,6 +2365,7 @@ function updateAndRender(timestamp) {
       drawCountdown();
       if (countdownLeft <= 0) {
         state = "playing";
+        runStartPerfMs = performance.now();
         bird.vy = JUMP_VEL * 0.75;
         spawnTimer = 0.5;
         sfxJump();
@@ -2302,7 +2380,7 @@ function updateAndRender(timestamp) {
   updateAndDrawParticles(dt);
   if (!birdDead) drawPlayer(dt);
   drawStorm(dt);
-  if (activeEvent?.mono) { // "Дзеркало": one blend pass turns everything black & white
+  if (activeEvent?.mono) {
     ctx.save();
     ctx.globalCompositeOperation = "saturation";
     ctx.fillStyle = "#808080";
@@ -2324,7 +2402,7 @@ canvas.addEventListener("pointerdown", (e) => {
   flap();
 });
 
-canvas.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false }); // flap is handled by pointerdown only
+canvas.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false });
 
 window.addEventListener("keydown", (e) => {
   if (e.code === "Space" || e.code === "ArrowUp") {
