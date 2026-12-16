@@ -197,12 +197,21 @@ const MAP_META = {
 };
 const MAP_ORDER = ["forest", "city"];
 
+function parseListField(raw, allowed, fallbackItem) {
+  let list = raw;
+  if (typeof list === "string") {
+    try { list = JSON.parse(list); } catch (_) { list = []; }
+  }
+  const cleaned = Array.isArray(list)
+    ? list.map((v) => String(v)).filter((v) => allowed.includes(v))
+    : [];
+  if (!cleaned.includes(fallbackItem)) cleaned.unshift(fallbackItem);
+  return [...new Set(cleaned)];
+}
+
 function loadMapsFromStorage() {
   try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_MAPS_KEY) || "[]");
-    const list = Array.isArray(raw) ? raw.filter((m) => MAP_ORDER.includes(m)) : [];
-    if (!list.includes("forest")) list.unshift("forest");
-    return [...new Set(list)];
+    return parseListField(localStorage.getItem(STORAGE_MAPS_KEY) || "[]", MAP_ORDER, "forest");
   } catch (_) {
     return ["forest"];
   }
@@ -227,25 +236,6 @@ const playerState = {
 if (!playerState.unlockedSkins.includes(playerState.selectedSkin)) {
   playerState.selectedSkin = "snowman";
 }
-// ФІКС БАГУ "карта на мить миготить назад на ліс при відкритті вкладки":
-// STORAGE_MAPS_KEY (unlockedMaps) і STORAGE_SELECTED_MAP_KEY (selectedMap) —
-// це два окремих localStorage-записи, і вони можуть розсинхронізуватись
-// (наприклад додаток згорнули/перезапустили рівно між двома setItem у
-// persistLocal(), чи сам playerPatch оновив лиш один з них). Якщо так,
-// selectedMap міг вказувати на "city", а unlockedMaps локально ще не
-// встиг запам'ятати "city" — і стара перевірка нижче ВІДРАЗУ ж (синхронно,
-// до будь-якого запиту на сервер) скидала вибір на "forest". Через секунду
-// syncAndFlush() довантажував з сервера правильні дані й перемальовував
-// карту назад на "city" — глядач бачив, як щойно обрана карта сама на мить
-// "стрибає" на ліс і повертається.
-//
-// Тут лишаємо тільки перевірку на взагалі невідому карту (захист від
-// зіпсованого/чужого значення в localStorage), а саму невідповідність
-// unlockedMaps/selectedMap більше не виправляємо примусово на старті:
-// довіряємо вибору гравця локально, поки syncAndFlush() не підтвердить чи
-// спростує це даними з сервера (а там uncloked_maps і selected_map
-// оновлюються одним атомарним upsert-ом, тож там такої розсинхронізації
-// в принципі бути не може).
 if (!MAP_ORDER.includes(playerState.selectedMap)) {
   playerState.selectedMap = "forest";
 }
@@ -538,19 +528,6 @@ async function callFlightApi(payload) {
   }
 }
 
-// Токен застосування плеєрських даних з сервера. Використовується лише для
-// "фонових"/непрямих джерел оновлення (syncAndFlush, saveRunResult тощо),
-// щоб вони не перезаписали щойно зроблений гравцем вибір карти/скіна, поки
-// їхня відповідь летіла з сервера. ВАЖЛИВО: цей токен більше НЕ використовує
-// сам selectMap/selectSkin/buyMap для вирішення "застаріла моя власна
-// відповідь чи ні" — для цього в кожної з цих дій є свій локальний
-// лічильник (selectMapSeq/selectSkinSeq/buyMapSeq). Причина: якщо
-// покладатись тут на спільний playerPatchToken, то будь-яка ІНША паралельна
-// дія (напр. фоновий sync, клейм квесту, відкриття кейсу) також інкрементує
-// цей самий токен — і тоді успішна відповідь на вибір карти/скіна
-// вважалася "застарілою" і просто відкидалася, хоча насправді вона була
-// останньою і правильною. Саме це й спричиняло баг "купив карту, обираю —
-// а вона відкочується назад на першу".
 let playerPatchToken = 0;
 function nextPlayerPatchToken() {
   return ++playerPatchToken;
@@ -560,19 +537,21 @@ function applyPlayerPatch(player) {
   if (!player) return;
   playerState.coins = player.coins ?? playerState.coins;
   playerState.bestScore = Math.max(playerState.bestScore, player.best_score ?? 0);
-  if (Array.isArray(player.unlocked_skins) && player.unlocked_skins.length) {
-    playerState.unlockedSkins = [...new Set(["snowman", ...player.unlocked_skins])];
-  }
-  if (player.selected_skin) {
+
+  const serverSkins = parseListField(player.unlocked_skins, SKIN_ORDER, "snowman");
+  playerState.unlockedSkins = [...new Set([...playerState.unlockedSkins, ...serverSkins])];
+  if (player.selected_skin && SKIN_ORDER.includes(player.selected_skin)) {
     playerState.selectedSkin = player.selected_skin;
   }
-  if (Array.isArray(player.unlocked_maps) && player.unlocked_maps.length) {
-    playerState.unlockedMaps = [...new Set(["forest", ...player.unlocked_maps])];
-  }
-  if (player.selected_map) {
+
+  const serverMaps = parseListField(player.unlocked_maps, MAP_ORDER, "forest");
+  playerState.unlockedMaps = [...new Set([...playerState.unlockedMaps, ...serverMaps])];
+  if (player.selected_map && MAP_ORDER.includes(player.selected_map)) {
     playerState.selectedMap = player.selected_map;
   }
+
   persistLocal();
+  cachesReady && buildCaches();
 }
 
 /* ---------------- Inventory ---------------- */
@@ -600,16 +579,13 @@ function renderInventory() {
   });
 }
 
-// Власний лічильник для вибору скіна (той самий принцип, що й у selectMap —
-// див. коментар вище біля playerPatchToken). Захищає тільки від застарілих
-// відповідей НА ЦЮ Ж дію (якщо гравець дуже швидко тапнув інший скін),
-// а не від будь-якої паралельної дії в грі.
 let selectSkinSeq = 0;
 async function selectSkin(key) {
   if (key === playerState.selectedSkin) return;
   if (!playerState.unlockedSkins.includes(key)) return;
 
   const mySeq = ++selectSkinSeq;
+  nextPlayerPatchToken();
 
   const prevSkin = playerState.selectedSkin;
   playerState.selectedSkin = key;
@@ -619,30 +595,25 @@ async function selectSkin(key) {
   if (tg?.initData) {
     try {
       const res = await callFlightApi({ action: "select_skin", skin: key });
-
-      if (mySeq !== selectSkinSeq) return; // відповідь застаріла (вибір скіна вже змінився знову)
+      if (mySeq !== selectSkinSeq) return;
 
       if (res?.player) {
-        // Застосовуємо напряму, а не через applyPlayerPatch(), щоб успішна
-        // відповідь на ЦЕЙ вибір не могла бути відкинута через спільний
-        // playerPatchToken, який паралельно крутять інші дії (sync, квести,
-        // казино тощо).
         const p = res.player;
         playerState.coins = p.coins ?? playerState.coins;
         playerState.bestScore = Math.max(playerState.bestScore, p.best_score ?? 0);
-        if (Array.isArray(p.unlocked_skins) && p.unlocked_skins.length) {
-          playerState.unlockedSkins = [...new Set(["snowman", ...p.unlocked_skins])];
-        }
+        const serverSkins = parseListField(p.unlocked_skins, SKIN_ORDER, "snowman");
+        playerState.unlockedSkins = [...new Set([...playerState.unlockedSkins, ...serverSkins])];
         playerState.selectedSkin = p.selected_skin || key;
         persistLocal();
       }
       renderInventory();
     } catch (err) {
       console.error("select_skin failed:", err);
-      if (mySeq !== selectSkinSeq) return; // теж не відкочуємо, якщо вже застаріло
+      if (mySeq !== selectSkinSeq) return;
       playerState.selectedSkin = prevSkin;
       persistLocal();
       renderInventory();
+      if (elStartStatus) elStartStatus.textContent = `Помилка вибору скіна: ${err.message}`;
     }
   }
 }
@@ -790,20 +761,13 @@ function renderMaps() {
   });
 }
 
-// Власний лічильник саме для selectMap: захищає тільки від застарілих
-// відповідей ЦІЄЇ Ж дії (якщо гравець дуже швидко тапнув іншу карту), а не
-// від будь-якої паралельної дії в грі (sync/квести/казино/кейс тощо, які
-// теж смикають спільний playerPatchToken). Раніше тут використовувався саме
-// playerPatchToken — і тому успішна відповідь select_map, яка приходила
-// ПІСЛЯ того як паралельно спрацював, наприклад, фоновий syncAndFlush(),
-// просто ігнорувалась (return до applyPlayerPatch), а карта на екрані
-// залишалась чи відкочувалась на попередню.
 let selectMapSeq = 0;
 async function selectMap(key) {
   if (key === playerState.selectedMap) return;
   if (!playerState.unlockedMaps.includes(key)) return;
 
   const mySeq = ++selectMapSeq;
+  nextPlayerPatchToken();
 
   const prevMap = playerState.selectedMap;
   playerState.selectedMap = key;
@@ -816,30 +780,29 @@ async function selectMap(key) {
   if (tg?.initData) {
     try {
       const res = await callFlightApi({ action: "select_map", map: key });
-
-      if (mySeq !== selectMapSeq) return; // відповідь застаріла — вибір карти вже змінився знову
+      if (mySeq !== selectMapSeq) return;
 
       if (res?.player) {
-        // Застосовуємо напряму (не через applyPlayerPatch), щоб успішна
-        // відповідь сервера на ЦЕЙ вибір карти не могла бути відкинута
-        // через чужий паралельний виклик, що встиг змінити playerPatchToken.
         const p = res.player;
         playerState.coins = p.coins ?? playerState.coins;
         playerState.bestScore = Math.max(playerState.bestScore, p.best_score ?? 0);
-        if (Array.isArray(p.unlocked_maps) && p.unlocked_maps.length) {
-          playerState.unlockedMaps = [...new Set(["forest", ...p.unlocked_maps])];
-        }
+        const serverMaps = parseListField(p.unlocked_maps, MAP_ORDER, "forest");
+        playerState.unlockedMaps = [...new Set([...playerState.unlockedMaps, ...serverMaps])];
         playerState.selectedMap = p.selected_map || key;
         persistLocal();
       }
       renderMaps();
+      cachesReady && buildCaches();
     } catch (err) {
       console.error("select_map failed:", err);
-      if (mySeq !== selectMapSeq) return; // теж не відкочуємо, якщо вже застаріло
+      if (mySeq !== selectMapSeq) return;
       playerState.selectedMap = prevMap;
       persistLocal();
       renderMaps();
       cachesReady && buildCaches();
+      if (elStartStatus) {
+        elStartStatus.textContent = `Не вдалося змінити карту: ${err.message}`;
+      }
     }
   }
 }
@@ -854,20 +817,16 @@ async function buyMap(key) {
 
   if (tg?.initData) {
     try {
+      nextPlayerPatchToken();
       const res = await callFlightApi({ action: "buy_map", map: key });
       if (!res?.ok) throw new Error(res?.error || "Помилка покупки");
 
-      // Застосовуємо відповідь сервера напряму (не через applyPlayerPatch /
-      // playerPatchToken): buy_map на сервері одразу й атомарно виставляє
-      // unlocked_maps + selected_map, тож тут нема сенсу ризикувати, що
-      // паралельна дія "з'їсть" цей запис через спільний токен.
       const p = res.player;
       if (p) {
         playerState.coins = p.coins ?? playerState.coins;
         playerState.bestScore = Math.max(playerState.bestScore, p.best_score ?? 0);
-        if (Array.isArray(p.unlocked_maps) && p.unlocked_maps.length) {
-          playerState.unlockedMaps = [...new Set(["forest", ...p.unlocked_maps])];
-        }
+        const serverMaps = parseListField(p.unlocked_maps, MAP_ORDER, "forest");
+        playerState.unlockedMaps = [...new Set([...playerState.unlockedMaps, ...serverMaps, key])];
         playerState.selectedMap = p.selected_map || key;
         persistLocal();
       }
@@ -879,6 +838,9 @@ async function buyMap(key) {
     } catch (err) {
       console.error(err);
       haptic("notification", "error");
+      if (elStartStatus) {
+        elStartStatus.textContent = `Не вдалося купити карту: ${err.message}`;
+      }
     }
     return;
   }
@@ -895,9 +857,6 @@ async function buyMap(key) {
 }
 
 /* ---------------- Case opening (roulette animation) ---------------- */
-// Ціна "скриньки" (chest) на сервері — 100 монет (CHEST_COST у christmas-flight-api).
-// Раніше тут стояло 10 — невідповідність призводила до помилки "Недостатньо монет"
-// навіть коли клієнт показував кнопку як активну.
 const CHEST_COST = 100;
 let caseOpening = false;
 
@@ -999,10 +958,6 @@ elOpenCaseBtn.addEventListener("click", openCase);
 renderInventory();
 
 /* ---------------- Казино: колесо фортуни ---------------- */
-// Ставка за спін і таблиця призів — повинні збігатись із серверними
-// CASINO_COST / CASINO_COIN_PRIZES. Клієнт малює колесо за цими ж вагами,
-// а сам приз завжди визначає сервер (тут лише анімація підтверджує
-// прийшовший з бекенду результат).
 const CASINO_COST = 200;
 const CASINO_PRIZES = [
   { amount: 1000, weight: 1,  color: "#f43f5e" },
@@ -1019,7 +974,7 @@ const CASINO_PRIZES = [
   { amount: 20,   weight: 11, color: "#fb7185" },
   { amount: 1,    weight: 6,  color: "#94a3b8" },
 ];
-const CASINO_TOTAL_SEGMENTS = CASINO_PRIZES.reduce((acc, p) => acc + p.weight, 0); // = 100
+const CASINO_TOTAL_SEGMENTS = CASINO_PRIZES.reduce((acc, p) => acc + p.weight, 0);
 
 const elWheelCanvas = document.getElementById("wheel-canvas");
 const elWheelCenterBtn = document.getElementById("wheel-center-btn");
@@ -1027,17 +982,17 @@ const elWheelCenterLabel = document.getElementById("wheel-center-label");
 const elCasinoStatus = document.getElementById("casino-status");
 
 let wheelSpinning = false;
-let wheelCurrentRotation = 0; // накопичений кут колеса в градусах, щоб анімація завжди крутила вперед
+let wheelCurrentRotation = 0;
 
 function drawWheel() {
   if (!elWheelCanvas) return;
   const ctxW = elWheelCanvas.getContext("2d");
-  const size = elWheelCanvas.width; // 280, квадратний канвас
+  const size = elWheelCanvas.width;
   const cx = size / 2, cy = size / 2;
   const radius = size / 2 - 4;
   ctxW.clearRect(0, 0, size, size);
 
-  let startAngle = -Math.PI / 2; // починаємо зверху (де стрілка)
+  let startAngle = -Math.PI / 2;
   for (const prize of CASINO_PRIZES) {
     const sweep = (prize.weight / CASINO_TOTAL_SEGMENTS) * Math.PI * 2;
     const endAngle = startAngle + sweep;
@@ -1052,7 +1007,6 @@ function drawWheel() {
     ctxW.lineWidth = 2;
     ctxW.stroke();
 
-    // Текст приза вздовж радіуса
     const midAngle = startAngle + sweep / 2;
     ctxW.save();
     ctxW.translate(cx + Math.cos(midAngle) * radius * 0.66, cy + Math.sin(midAngle) * radius * 0.66);
@@ -1067,7 +1021,6 @@ function drawWheel() {
     startAngle = endAngle;
   }
 
-  // Центральне кільце (щоб текст не наїжджав на центральну кнопку)
   ctxW.beginPath();
   ctxW.arc(cx, cy, radius * 0.22, 0, Math.PI * 2);
   ctxW.fillStyle = "#0b1220";
@@ -1075,15 +1028,11 @@ function drawWheel() {
 }
 drawWheel();
 
-// Кут (у градусах, від 0 — верх за годинниковою), на якому лежить середина
-// сектора для заданого призу. Потрібен, щоб зупинити колесо стрілкою точно
-// в межах виграного сектора.
 function wheelAngleForPrize(amount) {
   let acc = 0;
   for (const prize of CASINO_PRIZES) {
     const segDeg = (prize.weight / CASINO_TOTAL_SEGMENTS) * 360;
     if (prize.amount === amount) {
-      // випадкова точка всередині сектора (не рівно по центру, щоб виглядало природно)
       const inset = segDeg * 0.18;
       return acc + inset + Math.random() * (segDeg - inset * 2);
     }
@@ -1122,7 +1071,6 @@ async function spinWheel() {
       wonAmount = Number(res.wonCoins);
       applyPlayerPatch(res.player);
     } else {
-      // Офлайн-фолбек: той самий зважений розподіл локально
       let r = Math.random() * CASINO_TOTAL_SEGMENTS;
       for (const p of CASINO_PRIZES) {
         r -= p.weight;
@@ -1135,14 +1083,8 @@ async function spinWheel() {
 
     updateUI();
 
-    // Анімація: крутимо колесо на кілька повних обертів + кут виграного сектора,
-    // так щоб стрілка (зверху, 0°) вказувала саме на цей сектор.
     const targetSectorAngle = wheelAngleForPrize(wonAmount);
-    const extraSpins = 5 + Math.floor(Math.random() * 3); // 5-7 повних обертів для видовища
-    // Канвас малює сектори починаючи з -90° (верх) за годинниковою стрілкою,
-    // тому щоб сектор під кутом targetSectorAngle опинився під нерухомою
-    // стрілкою зверху, колесо треба повернути на -targetSectorAngle (проти стрілки)
-    // відносно поточного нуля, плюс повні оберти для анімації.
+    const extraSpins = 5 + Math.floor(Math.random() * 3);
     wheelCurrentRotation += extraSpins * 360 + (360 - targetSectorAngle);
     elWheelCanvas.style.transform = `rotate(${wheelCurrentRotation}deg)`;
 
@@ -1353,13 +1295,6 @@ async function syncAndFlush() {
     return;
   }
 
-  // syncAndFlush() запускається асинхронно (на старті, після квестів тощо)
-  // і теж викликає applyPlayerPatch — токенізуємо, щоб вона не перезаписала
-  // щойно вибрані гравцем карту/скін, якщо її відповідь прийде пізніше.
-  // (Сам вибір карти/скіна тепер захищений власними лічильниками
-  // selectMapSeq/selectSkinSeq і від цього токена більше НЕ залежить —
-  // це важливо, бо саме прострочена відповідь syncAndFlush, прикладена
-  // через applyPlayerPatch, могла раніше відкотити selected_map назад.)
   const myToken = nextPlayerPatchToken();
 
   elStartStatus.textContent = "Синхронізація з базою...";
@@ -1378,8 +1313,6 @@ async function syncAndFlush() {
         if (myToken === playerPatchToken) {
           applyPlayerPatch(resData.player);
         } else {
-          // застаріло: все одно зберігаємо коіни/рахунок синхронізованими,
-          // але не чіпаємо selected_map/selected_skin з цієї відповіді
           playerState.coins = resData.player.coins ?? playerState.coins;
           playerState.bestScore = Math.max(playerState.bestScore, resData.player.best_score ?? 0);
           persistLocal();
@@ -1430,8 +1363,6 @@ async function saveRunResult(coinsEarned, runScore) {
     return;
   }
 
-  // Так само токенізуємо collect-запит після забігу: він не повинен
-  // відкочувати map/skin, обрані гравцем, поки запит летів до сервера.
   const myToken = nextPlayerPatchToken();
 
   elSaveMsg.textContent = "Зберігаємо монети в базу...";
@@ -1889,14 +1820,6 @@ function resetGame() {
   boss = null;
   nextBossScore = BOSS_EVERY;
   resetEvents();
-  // ФІКС БАГУ "турбо/подія не зникає": не покладаємось лише на те, що
-  // resetEvents() -> endEvent() встигне коректно скинути все до нуля.
-  // Якщо попередня подія була активна в момент зміни вкладки (Магазин/Карти/
-  // Завдання) або рівно в момент смерті, updateEvents() могла не встигнути
-  // відпрацювати останній тік (вона виконується лише коли
-  // state==="playing" && activeTab==="play"), через що timeScale/birdScale
-  // лишались "застряглими" на значенні події (напр. x1.35 від турбо) і
-  // переносились у НАСТУПНИЙ забіг. Тому тут усе явно й безумовно обнуляємо.
   activeEvent = null;
   eventTimeLeft = 0;
   eventCooldown = 10 + Math.random() * 6;
@@ -2034,10 +1957,6 @@ function triggerGameOver() {
   elEndScore.textContent = score;
   elEndRunCoins.textContent = runCoins;
   endEvent();
-  // Разом з endEvent() форсуємо timeScale/birdScale до базових значень одразу
-  // після смерті, щоб "застигла" подія на екрані Game Over не малювала труби
-  // й рухомі об'єкти швидше базової швидкості (drawFrozenWorld все одно
-  // малює статичні позиції, але timeScale не повинен переживати стан gameover).
   timeScale = 1;
   birdScaleTarget = 1;
   questProgress("run", score, true);
@@ -2812,10 +2731,6 @@ function updateAndRender(timestamp) {
   }
   ctx.fill();
 
-  // ФІКС: гарантуємо, що поза ігровим кадром (не playing або не на табі
-  // "Грати") подія жорстко вважається неактивною для розрахунку dt нижче,
-  // навіть якщо з якоїсь причини updateEvents() у цьому кадрі взагалі
-  // не викликався і не встиг сам себе скинути.
   if (!(state === "playing" && activeTab === "play") && activeEvent) {
     endEvent();
   }
@@ -3082,7 +2997,6 @@ document.addEventListener("visibilitychange", () => {
     return;
   }
 
-  // Не враховуємо час, поки вкладка була прихована.
   lastTime = performance.now();
   scheduleGameFrame();
 });
