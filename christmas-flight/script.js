@@ -516,11 +516,19 @@ async function callFlightApi(payload) {
   }
 }
 
-// Токен застосування плеєрських даних з сервера. Будь-яка асинхронна дія,
-// що може повернути applyPlayerPatch (select_map, select_skin, syncAndFlush,
-// buyMap, collect тощо), позначається своїм номером через наступний tick,
-// і якщо на момент приходу відповіді лічильник уже змінився — відповідь
-// застаріла і повністю ігнорується, щоб не відкочувати свіжіший вибір.
+// Токен застосування плеєрських даних з сервера. Використовується лише для
+// "фонових"/непрямих джерел оновлення (syncAndFlush, saveRunResult тощо),
+// щоб вони не перезаписали щойно зроблений гравцем вибір карти/скіна, поки
+// їхня відповідь летіла з сервера. ВАЖЛИВО: цей токен більше НЕ використовує
+// сам selectMap/selectSkin/buyMap для вирішення "застаріла моя власна
+// відповідь чи ні" — для цього в кожної з цих дій є свій локальний
+// лічильник (selectMapSeq/selectSkinSeq/buyMapSeq). Причина: якщо
+// покладатись тут на спільний playerPatchToken, то будь-яка ІНША паралельна
+// дія (напр. фоновий sync, клейм квесту, відкриття кейсу) також інкрементує
+// цей самий токен — і тоді успішна відповідь на вибір карти/скіна
+// вважалася "застарілою" і просто відкидалася, хоча насправді вона була
+// останньою і правильною. Саме це й спричиняло баг "купив карту, обираю —
+// а вона відкочується назад на першу".
 let playerPatchToken = 0;
 function nextPlayerPatchToken() {
   return ++playerPatchToken;
@@ -570,14 +578,16 @@ function renderInventory() {
   });
 }
 
+// Власний лічильник для вибору скіна (той самий принцип, що й у selectMap —
+// див. коментар вище біля playerPatchToken). Захищає тільки від застарілих
+// відповідей НА ЦЮ Ж дію (якщо гравець дуже швидко тапнув інший скін),
+// а не від будь-якої паралельної дії в грі.
+let selectSkinSeq = 0;
 async function selectSkin(key) {
   if (key === playerState.selectedSkin) return;
   if (!playerState.unlockedSkins.includes(key)) return;
 
-  // Токенізуємо цю спробу вибору скіна: якщо поки чекаємо відповідь сервера
-  // прилетить інша (пізніша) зміна плеєрських даних — цю відповідь ігноруємо,
-  // щоб вона заднім числом не відкотила вже новіший вибір користувача.
-  const myToken = nextPlayerPatchToken();
+  const mySeq = ++selectSkinSeq;
 
   const prevSkin = playerState.selectedSkin;
   playerState.selectedSkin = key;
@@ -588,13 +598,26 @@ async function selectSkin(key) {
     try {
       const res = await callFlightApi({ action: "select_skin", skin: key });
 
-      if (myToken !== playerPatchToken) return; // відповідь застаріла
+      if (mySeq !== selectSkinSeq) return; // відповідь застаріла (вибір скіна вже змінився знову)
 
-      if (res?.player) applyPlayerPatch(res.player);
+      if (res?.player) {
+        // Застосовуємо напряму, а не через applyPlayerPatch(), щоб успішна
+        // відповідь на ЦЕЙ вибір не могла бути відкинута через спільний
+        // playerPatchToken, який паралельно крутять інші дії (sync, квести,
+        // казино тощо).
+        const p = res.player;
+        playerState.coins = p.coins ?? playerState.coins;
+        playerState.bestScore = Math.max(playerState.bestScore, p.best_score ?? 0);
+        if (Array.isArray(p.unlocked_skins) && p.unlocked_skins.length) {
+          playerState.unlockedSkins = [...new Set(["snowman", ...p.unlocked_skins])];
+        }
+        playerState.selectedSkin = p.selected_skin || key;
+        persistLocal();
+      }
       renderInventory();
     } catch (err) {
       console.error("select_skin failed:", err);
-      if (myToken !== playerPatchToken) return; // теж не відкочуємо, якщо вже застаріло
+      if (mySeq !== selectSkinSeq) return; // теж не відкочуємо, якщо вже застаріло
       playerState.selectedSkin = prevSkin;
       persistLocal();
       renderInventory();
@@ -745,13 +768,20 @@ function renderMaps() {
   });
 }
 
+// Власний лічильник саме для selectMap: захищає тільки від застарілих
+// відповідей ЦІЄЇ Ж дії (якщо гравець дуже швидко тапнув іншу карту), а не
+// від будь-якої паралельної дії в грі (sync/квести/казино/кейс тощо, які
+// теж смикають спільний playerPatchToken). Раніше тут використовувався саме
+// playerPatchToken — і тому успішна відповідь select_map, яка приходила
+// ПІСЛЯ того як паралельно спрацював, наприклад, фоновий syncAndFlush(),
+// просто ігнорувалась (return до applyPlayerPatch), а карта на екрані
+// залишалась чи відкочувалась на попередню.
+let selectMapSeq = 0;
 async function selectMap(key) {
   if (key === playerState.selectedMap) return;
   if (!playerState.unlockedMaps.includes(key)) return;
 
-  // Той самий принцип токена, що й у selectSkin: ігноруємо застарілу
-  // відповідь сервера, якщо за час очікування вибір уже змінився знову.
-  const myToken = nextPlayerPatchToken();
+  const mySeq = ++selectMapSeq;
 
   const prevMap = playerState.selectedMap;
   playerState.selectedMap = key;
@@ -765,13 +795,25 @@ async function selectMap(key) {
     try {
       const res = await callFlightApi({ action: "select_map", map: key });
 
-      if (myToken !== playerPatchToken) return; // відповідь застаріла — ігноруємо
+      if (mySeq !== selectMapSeq) return; // відповідь застаріла — вибір карти вже змінився знову
 
-      if (res?.player) applyPlayerPatch(res.player);
+      if (res?.player) {
+        // Застосовуємо напряму (не через applyPlayerPatch), щоб успішна
+        // відповідь сервера на ЦЕЙ вибір карти не могла бути відкинута
+        // через чужий паралельний виклик, що встиг змінити playerPatchToken.
+        const p = res.player;
+        playerState.coins = p.coins ?? playerState.coins;
+        playerState.bestScore = Math.max(playerState.bestScore, p.best_score ?? 0);
+        if (Array.isArray(p.unlocked_maps) && p.unlocked_maps.length) {
+          playerState.unlockedMaps = [...new Set(["forest", ...p.unlocked_maps])];
+        }
+        playerState.selectedMap = p.selected_map || key;
+        persistLocal();
+      }
       renderMaps();
     } catch (err) {
       console.error("select_map failed:", err);
-      if (myToken !== playerPatchToken) return; // теж не відкочуємо, якщо вже застаріло
+      if (mySeq !== selectMapSeq) return; // теж не відкочуємо, якщо вже застаріло
       playerState.selectedMap = prevMap;
       persistLocal();
       renderMaps();
@@ -790,15 +832,28 @@ async function buyMap(key) {
 
   if (tg?.initData) {
     try {
-      nextPlayerPatchToken();
       const res = await callFlightApi({ action: "buy_map", map: key });
       if (!res?.ok) throw new Error(res?.error || "Помилка покупки");
-      applyPlayerPatch(res.player);
+
+      // Застосовуємо відповідь сервера напряму (не через applyPlayerPatch /
+      // playerPatchToken): buy_map на сервері одразу й атомарно виставляє
+      // unlocked_maps + selected_map, тож тут нема сенсу ризикувати, що
+      // паралельна дія "з'їсть" цей запис через спільний токен.
+      const p = res.player;
+      if (p) {
+        playerState.coins = p.coins ?? playerState.coins;
+        playerState.bestScore = Math.max(playerState.bestScore, p.best_score ?? 0);
+        if (Array.isArray(p.unlocked_maps) && p.unlocked_maps.length) {
+          playerState.unlockedMaps = [...new Set(["forest", ...p.unlocked_maps])];
+        }
+        playerState.selectedMap = p.selected_map || key;
+        persistLocal();
+      }
       updateUI();
       renderMaps();
+      cachesReady && buildCaches();
       sfxCaseWin();
       haptic("notification", "success");
-      await selectMap(key);
     } catch (err) {
       console.error(err);
       haptic("notification", "error");
@@ -808,12 +863,13 @@ async function buyMap(key) {
 
   playerState.coins -= meta.price;
   if (!playerState.unlockedMaps.includes(key)) playerState.unlockedMaps.push(key);
+  playerState.selectedMap = key;
   persistLocal();
   updateUI();
   renderMaps();
+  cachesReady && buildCaches();
   sfxCaseWin();
   haptic("notification", "success");
-  await selectMap(key);
 }
 
 /* ---------------- Case opening (roulette animation) ---------------- */
@@ -1278,6 +1334,10 @@ async function syncAndFlush() {
   // syncAndFlush() запускається асинхронно (на старті, після квестів тощо)
   // і теж викликає applyPlayerPatch — токенізуємо, щоб вона не перезаписала
   // щойно вибрані гравцем карту/скін, якщо її відповідь прийде пізніше.
+  // (Сам вибір карти/скіна тепер захищений власними лічильниками
+  // selectMapSeq/selectSkinSeq і від цього токена більше НЕ залежить —
+  // це важливо, бо саме прострочена відповідь syncAndFlush, прикладена
+  // через applyPlayerPatch, могла раніше відкотити selected_map назад.)
   const myToken = nextPlayerPatchToken();
 
   elStartStatus.textContent = "Синхронізація з базою...";
