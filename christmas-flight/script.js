@@ -516,6 +516,16 @@ async function callFlightApi(payload) {
   }
 }
 
+// Токен застосування плеєрських даних з сервера. Будь-яка асинхронна дія,
+// що може повернути applyPlayerPatch (select_map, select_skin, syncAndFlush,
+// buyMap, collect тощо), позначається своїм номером через наступний tick,
+// і якщо на момент приходу відповіді лічильник уже змінився — відповідь
+// застаріла і повністю ігнорується, щоб не відкочувати свіжіший вибір.
+let playerPatchToken = 0;
+function nextPlayerPatchToken() {
+  return ++playerPatchToken;
+}
+
 function applyPlayerPatch(player) {
   if (!player) return;
   playerState.coins = player.coins ?? playerState.coins;
@@ -564,6 +574,11 @@ async function selectSkin(key) {
   if (key === playerState.selectedSkin) return;
   if (!playerState.unlockedSkins.includes(key)) return;
 
+  // Токенізуємо цю спробу вибору скіна: якщо поки чекаємо відповідь сервера
+  // прилетить інша (пізніша) зміна плеєрських даних — цю відповідь ігноруємо,
+  // щоб вона заднім числом не відкотила вже новіший вибір користувача.
+  const myToken = nextPlayerPatchToken();
+
   const prevSkin = playerState.selectedSkin;
   playerState.selectedSkin = key;
   persistLocal();
@@ -572,10 +587,14 @@ async function selectSkin(key) {
   if (tg?.initData) {
     try {
       const res = await callFlightApi({ action: "select_skin", skin: key });
+
+      if (myToken !== playerPatchToken) return; // відповідь застаріла
+
       if (res?.player) applyPlayerPatch(res.player);
       renderInventory();
     } catch (err) {
       console.error("select_skin failed:", err);
+      if (myToken !== playerPatchToken) return; // теж не відкочуємо, якщо вже застаріло
       playerState.selectedSkin = prevSkin;
       persistLocal();
       renderInventory();
@@ -730,6 +749,10 @@ async function selectMap(key) {
   if (key === playerState.selectedMap) return;
   if (!playerState.unlockedMaps.includes(key)) return;
 
+  // Той самий принцип токена, що й у selectSkin: ігноруємо застарілу
+  // відповідь сервера, якщо за час очікування вибір уже змінився знову.
+  const myToken = nextPlayerPatchToken();
+
   const prevMap = playerState.selectedMap;
   playerState.selectedMap = key;
   persistLocal();
@@ -741,10 +764,14 @@ async function selectMap(key) {
   if (tg?.initData) {
     try {
       const res = await callFlightApi({ action: "select_map", map: key });
+
+      if (myToken !== playerPatchToken) return; // відповідь застаріла — ігноруємо
+
       if (res?.player) applyPlayerPatch(res.player);
       renderMaps();
     } catch (err) {
       console.error("select_map failed:", err);
+      if (myToken !== playerPatchToken) return; // теж не відкочуємо, якщо вже застаріло
       playerState.selectedMap = prevMap;
       persistLocal();
       renderMaps();
@@ -763,6 +790,7 @@ async function buyMap(key) {
 
   if (tg?.initData) {
     try {
+      nextPlayerPatchToken();
       const res = await callFlightApi({ action: "buy_map", map: key });
       if (!res?.ok) throw new Error(res?.error || "Помилка покупки");
       applyPlayerPatch(res.player);
@@ -861,6 +889,7 @@ async function openCase() {
   let wonSkin = null;
 
   try {
+    nextPlayerPatchToken();
     if (tg?.initData) {
       const res = await callFlightApi({ action: "open_case", mode: "chest" });
       if (!res?.ok) throw new Error(res?.error || "Помилка кейсу");
@@ -1008,6 +1037,7 @@ async function spinWheel() {
   let wonAmount = null;
 
   try {
+    nextPlayerPatchToken();
     if (tg?.initData) {
       const res = await callFlightApi({ action: "open_case", mode: "casino" });
       if (!res?.ok) throw new Error(res?.error || "Помилка казино");
@@ -1245,6 +1275,11 @@ async function syncAndFlush() {
     return;
   }
 
+  // syncAndFlush() запускається асинхронно (на старті, після квестів тощо)
+  // і теж викликає applyPlayerPatch — токенізуємо, щоб вона не перезаписала
+  // щойно вибрані гравцем карту/скін, якщо її відповідь прийде пізніше.
+  const myToken = nextPlayerPatchToken();
+
   elStartStatus.textContent = "Синхронізація з базою...";
   try {
     if (playerState.pendingCoins > 0) {
@@ -1258,7 +1293,15 @@ async function syncAndFlush() {
       if (resData?.player) {
         playerState.pendingCoins = 0;
         playerState.pendingRunScore = 0;
-        applyPlayerPatch(resData.player);
+        if (myToken === playerPatchToken) {
+          applyPlayerPatch(resData.player);
+        } else {
+          // застаріло: все одно зберігаємо коіни/рахунок синхронізованими,
+          // але не чіпаємо selected_map/selected_skin з цієї відповіді
+          playerState.coins = resData.player.coins ?? playerState.coins;
+          playerState.bestScore = Math.max(playerState.bestScore, resData.player.best_score ?? 0);
+          persistLocal();
+        }
         if (Array.isArray(resData.leaders)) lb.all.coins = resData.leaders;
       }
     } else {
@@ -1266,7 +1309,12 @@ async function syncAndFlush() {
       if (resData?.player) {
         const dbCoins = resData.player.coins ?? 0;
         playerState.coins = Math.max(playerState.coins, dbCoins);
-        applyPlayerPatch(resData.player);
+        if (myToken === playerPatchToken) {
+          applyPlayerPatch(resData.player);
+        } else {
+          playerState.bestScore = Math.max(playerState.bestScore, resData.player.best_score ?? 0);
+          persistLocal();
+        }
         if (Array.isArray(resData.leaders)) lb.all.coins = resData.leaders;
       }
     }
@@ -1300,6 +1348,10 @@ async function saveRunResult(coinsEarned, runScore) {
     return;
   }
 
+  // Так само токенізуємо collect-запит після забігу: він не повинен
+  // відкочувати map/skin, обрані гравцем, поки запит летів до сервера.
+  const myToken = nextPlayerPatchToken();
+
   elSaveMsg.textContent = "Зберігаємо монети в базу...";
   try {
     const resData = await callFlightApi({
@@ -1311,7 +1363,13 @@ async function saveRunResult(coinsEarned, runScore) {
     if (resData?.player) {
       playerState.pendingCoins = 0;
       playerState.pendingRunScore = 0;
-      applyPlayerPatch(resData.player);
+      if (myToken === playerPatchToken) {
+        applyPlayerPatch(resData.player);
+      } else {
+        playerState.coins = resData.player.coins ?? playerState.coins;
+        playerState.bestScore = Math.max(playerState.bestScore, resData.player.best_score ?? 0);
+        persistLocal();
+      }
       if (Array.isArray(resData.leaders)) lb.all.coins = resData.leaders;
       persistLocal();
       updateUI();
