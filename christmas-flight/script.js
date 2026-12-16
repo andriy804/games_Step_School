@@ -227,8 +227,30 @@ const playerState = {
 if (!playerState.unlockedSkins.includes(playerState.selectedSkin)) {
   playerState.selectedSkin = "snowman";
 }
-if (!MAP_ORDER.includes(playerState.selectedMap) || !playerState.unlockedMaps.includes(playerState.selectedMap)) {
+// ФІКС БАГУ "карта на мить миготить назад на ліс при відкритті вкладки":
+// STORAGE_MAPS_KEY (unlockedMaps) і STORAGE_SELECTED_MAP_KEY (selectedMap) —
+// це два окремих localStorage-записи, і вони можуть розсинхронізуватись
+// (наприклад додаток згорнули/перезапустили рівно між двома setItem у
+// persistLocal(), чи сам playerPatch оновив лиш один з них). Якщо так,
+// selectedMap міг вказувати на "city", а unlockedMaps локально ще не
+// встиг запам'ятати "city" — і стара перевірка нижче ВІДРАЗУ ж (синхронно,
+// до будь-якого запиту на сервер) скидала вибір на "forest". Через секунду
+// syncAndFlush() довантажував з сервера правильні дані й перемальовував
+// карту назад на "city" — глядач бачив, як щойно обрана карта сама на мить
+// "стрибає" на ліс і повертається.
+//
+// Тут лишаємо тільки перевірку на взагалі невідому карту (захист від
+// зіпсованого/чужого значення в localStorage), а саму невідповідність
+// unlockedMaps/selectedMap більше не виправляємо примусово на старті:
+// довіряємо вибору гравця локально, поки syncAndFlush() не підтвердить чи
+// спростує це даними з сервера (а там uncloked_maps і selected_map
+// оновлюються одним атомарним upsert-ом, тож там такої розсинхронізації
+// в принципі бути не може).
+if (!MAP_ORDER.includes(playerState.selectedMap)) {
   playerState.selectedMap = "forest";
+}
+if (!playerState.unlockedMaps.includes(playerState.selectedMap)) {
+  playerState.unlockedMaps = [...new Set([...playerState.unlockedMaps, playerState.selectedMap])];
 }
 
 function currentMap() {
