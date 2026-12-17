@@ -128,7 +128,7 @@ const settings = (() => {
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (_) {} }
 let settingsOpen = false;
 
-/* ---------------- Skins ---------------- */
+/* ---------------- Skins (Case 1: original) ---------------- */
 const SKIN_META = {
   snowman: { name: "Сніговик", file: "Snowman.png", emoji: "⛄", fallback: "#f1f5f9" },
   yevhen: { name: "Yevhen", file: "Yevhen.png", emoji: "🧑", fallback: "#60a5fa" },
@@ -137,10 +137,28 @@ const SKIN_META = {
 const SKIN_ORDER = ["snowman", "yevhen", "yulia"];
 const CASE_POOL = ["yevhen", "yulia"];
 
+/* ---------------- Skins (Case 2: new year case 2) ---------------- */
+const SKIN_META2 = {
+  deer:        { name: "Олень",       file: "deer1.png",        emoji: "🦌", fallback: "#b45309" },
+  owl:         { name: "Сова",        file: "owl1.png",         emoji: "🦉", fallback: "#7c3aed" },
+  owl2:        { name: "Сова 2",      file: "owl2.png",         emoji: "🦉", fallback: "#0ea5e9" },
+  gnome:       { name: "Гном",        file: "gnome1.png",       emoji: "🧙", fallback: "#dc2626" },
+  santa:       { name: "Санта",       file: "santa1.png",       emoji: "🎅", fallback: "#dc2626" },
+  snowman2:    { name: "Сніговик 2",  file: "snowman2.png",     emoji: "⛄", fallback: "#e5e7eb" },
+  gingerbread: { name: "Пряник",      file: "gingerbread1.png", emoji: "🍪", fallback: "#92400e" },
+};
+const SKIN2_ORDER = ["deer", "owl", "owl2", "gnome", "santa", "snowman2", "gingerbread"];
+const CASE2_POOL = [...SKIN2_ORDER];
+
+// Combined registry — used wherever the code needs to know about ALL skins
+// from both cases (inventory, unlock validation, character rendering, etc).
+const ALL_SKIN_META = { ...SKIN_META, ...SKIN_META2 };
+const ALL_SKIN_ORDER = [...SKIN_ORDER, ...SKIN2_ORDER];
+
 function loadSkinsFromStorage() {
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_SKINS_KEY) || "[]");
-    const list = Array.isArray(raw) ? raw.filter((s) => SKIN_ORDER.includes(s)) : [];
+    const list = Array.isArray(raw) ? raw.filter((s) => ALL_SKIN_ORDER.includes(s)) : [];
     if (!list.includes("snowman")) list.unshift("snowman");
     return [...new Set(list)];
   } catch (_) {
@@ -149,12 +167,12 @@ function loadSkinsFromStorage() {
 }
 
 const skinImages = {};
-SKIN_ORDER.forEach((key) => {
+ALL_SKIN_ORDER.forEach((key) => {
   const img = new Image();
   const rec = { img, loaded: false };
   img.onload = () => { rec.loaded = true; };
   img.onerror = () => { rec.loaded = false; };
-  img.src = SKIN_META[key].file;
+  img.src = ALL_SKIN_META[key].file;
   skinImages[key] = rec;
 });
 
@@ -287,6 +305,10 @@ const elOpenCaseBtn = document.getElementById("open-case-btn");
 const elCaseStatus = document.getElementById("case-status");
 const elCaseRouletteWrap = document.getElementById("case-roulette-wrap");
 const elCaseRouletteTrack = document.getElementById("case-roulette-track");
+const elOpenCase2Btn = document.getElementById("open-case2-btn");
+const elCase2Status = document.getElementById("case2-status");
+const elCase2RouletteWrap = document.getElementById("case2-roulette-wrap");
+const elCase2RouletteTrack = document.getElementById("case2-roulette-track");
 const elMapGrid = document.getElementById("map-grid");
 
 let state = "start"; // start | countdown | playing | gameover
@@ -555,9 +577,9 @@ function applyPlayerPatch(player) {
   playerState.coins = player.coins ?? playerState.coins;
   playerState.bestScore = Math.max(playerState.bestScore, player.best_score ?? 0);
 
-  const serverSkins = parseListField(player.unlocked_skins, SKIN_ORDER, "snowman");
+  const serverSkins = parseListField(player.unlocked_skins, ALL_SKIN_ORDER, "snowman");
   playerState.unlockedSkins = [...new Set([...playerState.unlockedSkins, ...serverSkins])];
-  if (player.selected_skin && SKIN_ORDER.includes(player.selected_skin)) {
+  if (player.selected_skin && ALL_SKIN_ORDER.includes(player.selected_skin)) {
     playerState.selectedSkin = player.selected_skin;
   }
 
@@ -573,8 +595,8 @@ function applyPlayerPatch(player) {
 
 /* ---------------- Inventory ---------------- */
 function renderInventory() {
-  elInventoryGrid.innerHTML = SKIN_ORDER.map((key) => {
-    const meta = SKIN_META[key];
+  elInventoryGrid.innerHTML = ALL_SKIN_ORDER.map((key) => {
+    const meta = ALL_SKIN_META[key];
     const unlocked = playerState.unlockedSkins.includes(key);
     const active = playerState.selectedSkin === key;
     return `
@@ -618,7 +640,7 @@ async function selectSkin(key) {
         const p = res.player;
         playerState.coins = p.coins ?? playerState.coins;
         playerState.bestScore = Math.max(playerState.bestScore, p.best_score ?? 0);
-        const serverSkins = parseListField(p.unlocked_skins, SKIN_ORDER, "snowman");
+        const serverSkins = parseListField(p.unlocked_skins, ALL_SKIN_ORDER, "snowman");
         playerState.unlockedSkins = [...new Set([...playerState.unlockedSkins, ...serverSkins])];
         playerState.selectedSkin = p.selected_skin || key;
         persistLocal();
@@ -900,12 +922,12 @@ async function buyMap(key) {
   haptic("notification", "success");
 }
 
-/* ---------------- Case opening (roulette animation) ---------------- */
+/* ---------------- Case opening (roulette animation) — generic controller ---------------- */
 const CHEST_COST = 100;
-let caseOpening = false;
+const CHEST2_COST = 150;
 
 function skinCardHtml(skinKey) {
-  const meta = SKIN_META[skinKey];
+  const meta = ALL_SKIN_META[skinKey];
   return `<div class="roulette-card">
     <img class="roulette-thumb" src="${meta.file}" alt="${meta.name}"
          onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'roulette-emoji',textContent:'${meta.emoji}'}))" />
@@ -913,92 +935,117 @@ function skinCardHtml(skinKey) {
   </div>`;
 }
 
-function buildRouletteTrack(finalSkin) {
-  elCaseRouletteTrack.style.transition = "none";
-  elCaseRouletteTrack.style.transform = "translateX(0px)";
-  const totalItems = 34;
-  const winIndex = 28;
-  let html = "";
-  for (let i = 0; i < totalItems; i++) {
-    const skin = i === winIndex ? finalSkin : CASE_POOL[Math.floor(Math.random() * CASE_POOL.length)];
-    html += skinCardHtml(skin);
-  }
-  elCaseRouletteTrack.innerHTML = html;
-  return winIndex;
-}
-
 function nextFrame() {
   return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 }
 
-async function runRouletteAnimation(finalSkin) {
-  elCaseRouletteWrap.classList.remove("hidden");
-  const winIndex = buildRouletteTrack(finalSkin);
-  await nextFrame();
+function makeCaseController({ pool, cost, trackEl, wrapEl, statusEl, btnEl, mode }) {
+  let opening = false;
 
-  const cardEl = elCaseRouletteTrack.children[winIndex];
-  const trackStyles = getComputedStyle(elCaseRouletteTrack);
-  const gap = parseFloat(trackStyles.columnGap || trackStyles.gap || "10") || 10;
-  const cardWidth = cardEl.offsetWidth;
-  const step = cardWidth + gap;
-  const wrapWidth = elCaseRouletteWrap.clientWidth;
-  const targetX = -(winIndex * step - wrapWidth / 2 + cardWidth / 2);
-
-  elCaseRouletteTrack.style.transition = "transform 3.2s cubic-bezier(0.09, 0.72, 0.18, 1)";
-  elCaseRouletteTrack.style.transform = `translateX(${targetX}px)`;
-
-  await new Promise((resolve) => setTimeout(resolve, 3300));
-  cardEl.classList.add("win");
-  sfxCaseWin();
-  haptic("notification", "success");
-  await new Promise((resolve) => setTimeout(resolve, 900));
-  elCaseRouletteWrap.classList.add("hidden");
-}
-
-async function openCase() {
-  if (caseOpening) return;
-  if (playerState.coins < CHEST_COST) {
-    elCaseStatus.textContent = `Недостатньо монет (потрібно ${CHEST_COST} 🪙)`;
-    haptic("notification", "warning");
-    return;
+  function buildRouletteTrack(finalSkin) {
+    trackEl.style.transition = "none";
+    trackEl.style.transform = "translateX(0px)";
+    const totalItems = 34;
+    const winIndex = 28;
+    let html = "";
+    for (let i = 0; i < totalItems; i++) {
+      const skin = i === winIndex ? finalSkin : pool[Math.floor(Math.random() * pool.length)];
+      html += skinCardHtml(skin);
+    }
+    trackEl.innerHTML = html;
+    return winIndex;
   }
 
-  caseOpening = true;
-  elOpenCaseBtn.disabled = true;
-  elCaseStatus.textContent = "Відкриваємо кейс...";
+  async function runRouletteAnimation(finalSkin) {
+    wrapEl.classList.remove("hidden");
+    const winIndex = buildRouletteTrack(finalSkin);
+    await nextFrame();
 
-  let wonSkin = null;
+    const cardEl = trackEl.children[winIndex];
+    const trackStyles = getComputedStyle(trackEl);
+    const gap = parseFloat(trackStyles.columnGap || trackStyles.gap || "10") || 10;
+    const cardWidth = cardEl.offsetWidth;
+    const step = cardWidth + gap;
+    const wrapWidth = wrapEl.clientWidth;
+    const targetX = -(winIndex * step - wrapWidth / 2 + cardWidth / 2);
 
-  try {
-    nextPlayerPatchToken();
-    if (tg?.initData) {
-      const res = await callFlightApi({ action: "open_case", mode: "chest" });
-      if (!res?.ok) throw new Error(res?.error || "Помилка кейсу");
-      wonSkin = res.wonSkin;
-      applyPlayerPatch(res.player);
-    } else {
-      wonSkin = CASE_POOL[Math.floor(Math.random() * CASE_POOL.length)];
-      playerState.coins -= CHEST_COST;
-      if (!playerState.unlockedSkins.includes(wonSkin)) playerState.unlockedSkins.push(wonSkin);
-      playerState.selectedSkin = wonSkin;
-      persistLocal();
+    trackEl.style.transition = "transform 3.2s cubic-bezier(0.09, 0.72, 0.18, 1)";
+    trackEl.style.transform = `translateX(${targetX}px)`;
+
+    await new Promise((resolve) => setTimeout(resolve, 3300));
+    cardEl.classList.add("win");
+    sfxCaseWin();
+    haptic("notification", "success");
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    wrapEl.classList.add("hidden");
+  }
+
+  async function open() {
+    if (opening) return;
+    if (playerState.coins < cost) {
+      statusEl.textContent = `Недостатньо монет (потрібно ${cost} 🪙)`;
+      haptic("notification", "warning");
+      return;
     }
 
-    updateUI();
-    elCaseStatus.textContent = "";
-    await runRouletteAnimation(wonSkin);
-    renderInventory();
-    elCaseStatus.textContent = `Випало: ${SKIN_META[wonSkin].name}! Скін надіто. 🎉`;
-  } catch (err) {
-    console.error(err);
-    elCaseStatus.textContent = `Не вдалося відкрити кейс: ${err.message}`;
-  } finally {
-    caseOpening = false;
-    elOpenCaseBtn.disabled = false;
+    opening = true;
+    btnEl.disabled = true;
+    statusEl.textContent = "Відкриваємо кейс...";
+
+    let wonSkin = null;
+
+    try {
+      nextPlayerPatchToken();
+      if (tg?.initData) {
+        const res = await callFlightApi({ action: "open_case", mode });
+        if (!res?.ok) throw new Error(res?.error || "Помилка кейсу");
+        wonSkin = res.wonSkin;
+        applyPlayerPatch(res.player);
+      } else {
+        wonSkin = pool[Math.floor(Math.random() * pool.length)];
+        playerState.coins -= cost;
+        if (!playerState.unlockedSkins.includes(wonSkin)) playerState.unlockedSkins.push(wonSkin);
+        playerState.selectedSkin = wonSkin;
+        persistLocal();
+      }
+
+      updateUI();
+      statusEl.textContent = "";
+      await runRouletteAnimation(wonSkin);
+      renderInventory();
+      statusEl.textContent = `Випало: ${ALL_SKIN_META[wonSkin].name}! Скін надіто. 🎉`;
+    } catch (err) {
+      console.error(err);
+      statusEl.textContent = `Не вдалося відкрити кейс: ${err.message}`;
+    } finally {
+      opening = false;
+      btnEl.disabled = false;
+    }
   }
+
+  btnEl.addEventListener("click", open);
 }
 
-elOpenCaseBtn.addEventListener("click", openCase);
+makeCaseController({
+  pool: CASE_POOL,
+  cost: CHEST_COST,
+  trackEl: elCaseRouletteTrack,
+  wrapEl: elCaseRouletteWrap,
+  statusEl: elCaseStatus,
+  btnEl: elOpenCaseBtn,
+  mode: "chest",
+});
+
+makeCaseController({
+  pool: CASE2_POOL,
+  cost: CHEST2_COST,
+  trackEl: elCase2RouletteTrack,
+  wrapEl: elCase2RouletteWrap,
+  statusEl: elCase2Status,
+  btnEl: elOpenCase2Btn,
+  mode: "chest2",
+});
+
 renderInventory();
 
 /* ---------------- Казино: колесо фортуни ---------------- */
@@ -2753,8 +2800,8 @@ function drawPlayer(dt) {
   const tilt = Math.max(-0.45, Math.min(0.6, bird.vy / 650));
   ctx.rotate(tilt);
 
-  const skinKey = SKIN_META[playerState.selectedSkin] ? playerState.selectedSkin : "snowman";
-  const meta = SKIN_META[skinKey];
+  const skinKey = ALL_SKIN_META[playerState.selectedSkin] ? playerState.selectedSkin : "snowman";
+  const meta = ALL_SKIN_META[skinKey];
   const rec = skinImages[skinKey];
 
   if (rec && rec.loaded && rec.img.naturalWidth > 0) {
@@ -3282,7 +3329,7 @@ const ACH_LIST = [
   { id: "boss_1",    icon: "🎅", title: "Перший Санта", desc: "Перемогти боса Санту", target: 1, reward: 25 },
   { id: "near_25",   icon: "😮", title: "Майстер «Майже!»", desc: "Зробити 25 прольотів «Майже!»", target: 25, reward: 30 },
   { id: "score_100", icon: "💯", title: "Сотня", desc: "Набрати 100 очок за один забіг", target: 100, reward: 40 },
-  { id: "skins_all", icon: "🎭", title: "Колекціонер", desc: "Відкрити всі скіни в грі", target: SKIN_ORDER.length, reward: 35 },
+  { id: "skins_all", icon: "🎭", title: "Колекціонер", desc: "Відкрити всі скіни в грі", target: ALL_SKIN_ORDER.length, reward: 35 },
 ];
 const ACH_KEY = `cf_ach_${userIdKey}`;
 let achState = (() => {
