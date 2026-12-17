@@ -194,8 +194,25 @@ const MAP_META = {
     fogColor: "18, 8, 32",
     decoType: "buildings",
   },
+  fair: {
+    name: "Різдвяний ярмарок",
+    emoji: "🎪",
+    desc: "Теплі ліхтарики, святкові ятки та вогні ярмарку серед снігу",
+    price: 250,
+    sky: ["#1b0b18", "#471429", "#7c2235"],
+    moon: "#fde68a",
+    groundTop: "#fff1e6",
+    groundBody: "#4a1626",
+    decoColorFar: "#6b1d32",
+    decoColorNear: "#3c101d",
+    pipeBody: "#fff7ed",
+    pipeStripe: "#f59e0b",
+    pipeCap: "#dc2626",
+    fogColor: "28, 10, 22",
+    decoType: "fair",
+  },
 };
-const MAP_ORDER = ["forest", "city"];
+const MAP_ORDER = ["forest", "city", "fair"];
 
 function parseListField(raw, allowed, fallbackItem) {
   let list = raw;
@@ -659,6 +676,10 @@ function drawMapPreview(canvasEl, mapKey) {
     drawFirTreeGeneric(g, w * 0.22, h - 6, h * 0.42, meta.decoColorNear);
     drawFirTreeGeneric(g, w * 0.42, h - 4, h * 0.32, meta.decoColorFar);
     drawFirTreeGeneric(g, w * 0.78, h - 6, h * 0.46, meta.decoColorNear);
+  } else if (meta.decoType === "fair") {
+    drawFairStallGeneric(g, w * 0.18, h - 6, h * 0.36, w * 0.2, meta.decoColorNear);
+    drawFairStallGeneric(g, w * 0.46, h - 5, h * 0.3, w * 0.17, meta.decoColorFar);
+    drawFirTreeGeneric(g, w * 0.78, h - 6, h * 0.42, meta.decoColorNear);
   } else {
     drawBuildingGeneric(g, w * 0.14, h - 2, h * 0.5, h * 0.22, meta.decoColorNear);
     drawBuildingGeneric(g, w * 0.38, h - 2, h * 0.68, h * 0.26, meta.decoColorFar);
@@ -680,6 +701,29 @@ function drawMapPreview(canvasEl, mapKey) {
   g.fillRect(w * 0.55, 0, pw, gapY - gap / 2);
   g.fillRect(w * 0.55, gapY + gap / 2, pw, h - 8 - (gapY + gap / 2));
   g.globalAlpha = 1;
+}
+
+function drawFairStallGeneric(g, x, baseY, hgt, w, color) {
+  const top = baseY - hgt;
+  g.fillStyle = color;
+  g.fillRect(x - w / 2, top + hgt * 0.28, w, hgt * 0.72);
+  g.fillStyle = "#f59e0b";
+  g.beginPath();
+  g.moveTo(x - w * 0.62, top + hgt * 0.32);
+  g.lineTo(x + w * 0.62, top + hgt * 0.32);
+  g.lineTo(x, top);
+  g.closePath();
+  g.fill();
+  g.fillStyle = "#fde68a";
+  g.fillRect(x - w * 0.3, top + hgt * 0.46, w * 0.6, hgt * 0.22);
+  const bulbs = 4;
+  for (let b = 0; b < bulbs; b++) {
+    const bx = x - w * 0.4 + b * ((w * 0.8) / (bulbs - 1));
+    g.fillStyle = b % 2 === 0 ? "#fde047" : "#fb7185";
+    g.beginPath();
+    g.arc(bx, top + hgt * 0.35, 2.2, 0, Math.PI * 2);
+    g.fill();
+  }
 }
 
 function drawFirTreeGeneric(g, x, baseY, hgt, color) {
@@ -1639,6 +1683,9 @@ const EVENTS = [
   { id: "snowwind", title: "❄️ Зимовий вітер", desc: "Сніжки летять горизонтально й збивають з курсу",  snowWind: true, coinMult: 2 },
   { id: "giftboom", title: "🎁 Подарунковий бум", desc: "Частіше з’являються x2-зірки, щити та коробки з монетами", giftBoom: true, coinMult: 2 },
   { id: "blizzard", title: "🌪️ Хурделиця", desc: "Сильні пориви хурделиці підкидають і зносять з траєкторії", blizzard: true, coinMult: 2 },
+  { id: "fireworks", title: "🎆 Феєрверк / Салют", desc: "У небі вибухають вогні й розкидають монети та зірочки", fireworks: true, coinMult: 2 },
+  { id: "invert",    title: "🔄 Інверсія / Перевертиш", desc: "Візуальна інверсія світу на кілька секунд — лови момент!", invert: true, coinMult: 2 },
+  { id: "santa_rain", title: "🎁 Дощ подарунків Санти", desc: "Зверху летять великі коробки з монетами, щитом і x2", santaRain: true, coinMult: 2 },
 ];
 const EVENT_DURATION = 10;
 const EVENT_MIN_GAP = 12;
@@ -1648,6 +1695,9 @@ let activeEvent = null, eventTimeLeft = 0, eventCooldown = 12;
 let timeScale = 1, birdScale = 1, birdScaleTarget = 1;
 let windTimer = 0, rainTimer = 0, lastEventId = null;
 let windFlakes = [], flakeTimer = 0;
+let fireworks = [], fireworkTimer = 0, fireworkFlash = 0;
+let santaRainTimer = 0;
+
 function coinMul() { return coinMultiplier * (activeEvent?.coinMult || 1); }
 function fogScore() {
   if (boss) return 0;
@@ -1670,6 +1720,10 @@ function startEvent(ev) {
   rainTimer = 0;
   windFlakes = [];
   flakeTimer = 0;
+  fireworks = [];
+  fireworkTimer = 0.15;
+  fireworkFlash = 0;
+  santaRainTimer = 0.4;
   if (ev.shield) { shieldActive = true; shieldTimeLeft = ev.shield; }
   document.getElementById("eb-title").textContent = `⚡ ПОДІЯ: ${ev.title}`;
   document.getElementById("eb-desc").textContent = ev.desc;
@@ -1684,6 +1738,8 @@ function endEvent() {
   activeEvent = null;
   timeScale = 1;
   windFlakes = [];
+  fireworks = [];
+  fireworkFlash = 0;
   birdScaleTarget = 1;
   elEventPill.classList.remove("active");
   elEventBanner.classList.remove("show");
@@ -1706,6 +1762,92 @@ function updateEvents(realDt) {
   }
   birdScale += (birdScaleTarget - birdScale) * Math.min(1, realDt * 6);
   bird.radius = BIRD_BASE_RADIUS * birdScale;
+}
+
+function updateFireworks(dt) {
+  fireworkFlash = Math.max(0, fireworkFlash - dt * 2.4);
+  fireworkTimer -= dt;
+  const palette = ["250, 204, 21", "244, 114, 182", "56, 189, 248", "74, 222, 128", "251, 146, 60"];
+
+  if (fireworkTimer <= 0) {
+    fireworkTimer = 0.65 + Math.random() * 0.45;
+    const fx = W * (0.25 + Math.random() * 0.65);
+    const fy = H * (0.14 + Math.random() * 0.28);
+    const rgb = palette[Math.floor(Math.random() * palette.length)];
+    fireworkFlash = Math.min(0.22, fireworkFlash + 0.12);
+    playTone(420 + Math.random() * 260, 0.16, "triangle", 0.12, 880);
+
+    for (let k = 0; k < 24; k++) {
+      const ang = (Math.PI * 2 * k) / 24 + (Math.random() - 0.5) * 0.15;
+      const spd = 75 + Math.random() * 145;
+      const life = 0.65 + Math.random() * 0.45;
+      fireworks.push({
+        x: fx, y: fy,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        life, maxLife: life,
+        rgb,
+      });
+    }
+
+    if (Math.random() < 0.65) {
+      coins.push({
+        x: fx,
+        y: fy,
+        r: 15,
+        collected: false,
+        pulse: Math.random() * Math.PI * 2,
+      });
+    } else if (!bonusStars.some((b) => !b.collected)) {
+      bonusStars.push({
+        x: fx,
+        y: fy,
+        r: 15,
+        collected: false,
+        pulse: Math.random() * Math.PI * 2,
+      });
+    }
+  }
+
+  if (fireworkFlash > 0.005) {
+    ctx.save();
+    ctx.fillStyle = `rgba(255, 248, 220, ${fireworkFlash})`;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+
+  ctx.save();
+  for (let i = fireworks.length - 1; i >= 0; i--) {
+    const sp = fireworks[i];
+    sp.life -= dt;
+    if (sp.life <= 0) { fireworks.splice(i, 1); continue; }
+    sp.vy += 120 * dt;
+    sp.x += sp.vx * dt;
+    sp.y += sp.vy * dt;
+    const a = Math.max(0, sp.life / sp.maxLife);
+    ctx.globalAlpha = a;
+    ctx.fillStyle = `rgb(${sp.rgb})`;
+    ctx.beginPath();
+    ctx.arc(sp.x, sp.y, 2.5 + 1.5 * a, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function updateSantaRain(dt) {
+  santaRainTimer -= dt;
+  if (santaRainTimer <= 0 && giftBoxes.length < 4) {
+    santaRainTimer = 2.1 + Math.random() * 0.9;
+    giftBoxes.push({
+      x: W * (0.35 + Math.random() * 0.58),
+      y: 26,
+      vy: 95 + Math.random() * 45,
+      r: 20,
+      collected: false,
+      pulse: Math.random() * Math.PI * 2,
+      santaDrop: true,
+    });
+  }
 }
 
 function updateWindFlakes(dt) {
@@ -1831,6 +1973,10 @@ function resetGame() {
   rainTimer = 0;
   windFlakes = [];
   flakeTimer = 0;
+  fireworks = [];
+  fireworkTimer = 0;
+  fireworkFlash = 0;
+  santaRainTimer = 0;
   lastEventId = null;
   if (elEventPill) elEventPill.classList.remove("active");
   if (elEventBanner) elEventBanner.classList.remove("show");
@@ -2219,6 +2365,36 @@ function drawBuildingDecor(x, baseY, h, color, c = ctx) {
   }
 }
 
+function drawFairDecor(x, baseY, h, color, c = ctx) {
+  const w = Math.max(44, h * 0.72);
+  const top = baseY - h;
+  const bodyTop = top + h * 0.34;
+  const bodyH = h * 0.66;
+
+  c.fillStyle = color;
+  c.fillRect(x - w / 2, bodyTop, w, bodyH);
+
+  c.fillStyle = "#f59e0b";
+  c.beginPath();
+  c.moveTo(x - w * 0.6, bodyTop + 4);
+  c.lineTo(x + w * 0.6, bodyTop + 4);
+  c.lineTo(x, top);
+  c.closePath();
+  c.fill();
+
+  c.fillStyle = "#fde68a";
+  c.fillRect(x - w * 0.34, bodyTop + bodyH * 0.24, w * 0.68, bodyH * 0.34);
+
+  const lamps = 5;
+  for (let i = 0; i < lamps; i++) {
+    const lx = x - w * 0.44 + i * ((w * 0.88) / (lamps - 1));
+    c.fillStyle = i % 2 === 0 ? "#fde047" : "#fb7185";
+    c.beginPath();
+    c.arc(lx, bodyTop + 8, 3, 0, Math.PI * 2);
+    c.fill();
+  }
+}
+
 /* ---------------- Cached layers (performance) ---------------- */
 let bgStatic = null, treeStrips = [], pipePattern = null;
 const TREE_PERIOD = 20;
@@ -2266,6 +2442,14 @@ function buildCaches() {
       if (meta.decoType === "buildings") {
         drawBuildingDecor(x, h - 2, th, L.color, tg);
         drawBuildingDecor(x - w, h - 2, th, L.color, tg);
+      } else if (meta.decoType === "fair") {
+        if (i % 2 === 0) {
+          drawFairDecor(x, h - 2, th * 0.88, L.color, tg);
+          drawFairDecor(x - w, h - 2, th * 0.88, L.color, tg);
+        } else {
+          drawFirTree(x, h - 2, th, L.color, tg);
+          drawFirTree(x - w, h - 2, th, L.color, tg);
+        }
       } else {
         drawFirTree(x, h - 2, th, L.color, tg);
         drawFirTree(x - w, h - 2, th, L.color, tg);
@@ -2916,15 +3100,23 @@ function updateAndRender(timestamp) {
         spawnCoinFeedback(bird.x + 34, bird.y, "🌪️");
       }
     }
+    if (activeEvent?.santaRain && !boss) {
+      updateSantaRain(dt);
+    }
     for (let i = giftBoxes.length - 1; i >= 0; i--) {
       const gb = giftBoxes[i];
-      gb.x -= speedNow * dt;
+      if (gb.santaDrop) {
+        gb.y += (gb.vy || 105) * dt;
+        gb.x -= speedNow * 0.25 * dt;
+      } else {
+        gb.x -= speedNow * dt;
+      }
       if (!gb.collected) {
         gb.pulse += dt * 4;
         ctx.save();
         ctx.translate(gb.x, gb.y);
         ctx.rotate(Math.sin(gb.pulse) * 0.12);
-        ctx.fillStyle = "#ec4899";
+        ctx.fillStyle = gb.santaDrop ? "#ef4444" : "#ec4899";
         ctx.beginPath();
         ctx.roundRect(-gb.r, -gb.r, gb.r * 2, gb.r * 2, 6);
         ctx.fill();
@@ -2934,19 +3126,37 @@ function updateAndRender(timestamp) {
         ctx.restore();
         if (Math.hypot(bird.x - gb.x, bird.y - gb.y) < bird.radius + gb.r) {
           gb.collected = true;
-          const bonusCoins = 3 * coinMul();
-          runCoins += bonusCoins;
-          coinMultiplier = 2;
-          multiplierTimeLeft = Math.max(multiplierTimeLeft, 5);
-          spawnCoinFeedback(gb.x, gb.y, `🎁 +${bonusCoins} & x2`);
+          if (gb.santaDrop) {
+            const roll = Math.random();
+            if (roll < 0.45) {
+              const bonusCoins = 5 * coinMul();
+              runCoins += bonusCoins;
+              spawnCoinFeedback(gb.x, gb.y, `🎁 +${bonusCoins} 🪙`);
+            } else if (roll < 0.75) {
+              shieldActive = true;
+              shieldTimeLeft = Math.max(shieldTimeLeft, 6);
+              spawnCoinFeedback(gb.x, gb.y, "🎁 🛡️ Щит!");
+            } else {
+              coinMultiplier = 2;
+              multiplierTimeLeft = Math.max(multiplierTimeLeft, 7);
+              spawnCoinFeedback(gb.x, gb.y, "🎁 ⚡ x2!");
+            }
+          } else {
+            const bonusCoins = 3 * coinMul();
+            runCoins += bonusCoins;
+            coinMultiplier = 2;
+            multiplierTimeLeft = Math.max(multiplierTimeLeft, 5);
+            spawnCoinFeedback(gb.x, gb.y, `🎁 +${bonusCoins} & x2`);
+          }
           sfxCoin();
           haptic("notification", "success");
           updateUI();
         }
       }
-      if (gb.x < -40 || gb.collected) giftBoxes.splice(i, 1);
+      if (gb.x < -40 || gb.y > H - 20 || gb.collected) giftBoxes.splice(i, 1);
     }
     if (activeEvent?.snowWind) updateWindFlakes(dt);
+    if (activeEvent?.fireworks) updateFireworks(dt);
     if (state === "playing") updateBoss(dt, speedNow);
     spawnTrail(dt, speedNow);
     drawFog(fogScore());
@@ -2982,6 +3192,13 @@ function updateAndRender(timestamp) {
     ctx.save();
     ctx.globalCompositeOperation = "saturation";
     ctx.fillStyle = "#808080";
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+  if (activeEvent?.invert) {
+    ctx.save();
+    ctx.globalCompositeOperation = "difference";
+    ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, W, H);
     ctx.restore();
   }
