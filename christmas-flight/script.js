@@ -41,7 +41,7 @@ class FailReactionSystem {
       instantFail: [
         "Ого, це був рекорд по швидкості розігріву — навіть сніг не встиг охолонути!",
         "Схоже, кнопка стрибка вирішила перевірити реакцію першою. Спробуємо ще раз спокійніше?",
-        "Новорічний спринт почався надто бадьоро — давай зробимо дубль два."
+        "Новорічний спринт почався надто бадьоро — давай зробуємо дубль два."
       ],
       rapidStreak: [
         "Три спроби поспіль — це вже справжній марафон! Глибокий вдих, і наступний забіг точно піде плавніше.",
@@ -1124,8 +1124,8 @@ function wheelAngleForPrize(amount) {
   for (const prize of CASINO_PRIZES) {
     const segDeg = (prize.weight / CASINO_TOTAL_SEGMENTS) * 360;
     if (prize.amount === amount) {
-      const inset = segDeg * 0.18;
-      return acc + inset + Math.random() * (segDeg - inset * 2);
+      const inset = segDeg * 0.15;
+      return acc + inset + Math.random() * Math.max(1, segDeg - inset * 2);
     }
     acc += segDeg;
   }
@@ -1153,6 +1153,7 @@ async function spinWheel() {
   setCasinoStatus("Крутимо колесо...");
 
   let wonAmount = null;
+  let serverPlayer = null;
 
   try {
     nextPlayerPatchToken();
@@ -1160,7 +1161,12 @@ async function spinWheel() {
       const res = await callFlightApi({ action: "open_case", mode: "casino" });
       if (!res?.ok) throw new Error(res?.error || "Помилка казино");
       wonAmount = Number(res.wonCoins);
-      applyPlayerPatch(res.player);
+      if (!CASINO_PRIZES.some((p) => p.amount === wonAmount)) {
+        throw new Error(`Невідомий приз від сервера: ${wonAmount}`);
+      }
+      serverPlayer = res.player || null;
+      // Списуємо ставку візуально до закінчення прокруту, фінальний баланс застосуємо після зупинки
+      playerState.coins = Math.max(0, playerState.coins - CASINO_COST);
     } else {
       let r = Math.random() * CASINO_TOTAL_SEGMENTS;
       for (const p of CASINO_PRIZES) {
@@ -1168,18 +1174,29 @@ async function spinWheel() {
         if (r <= 0) { wonAmount = p.amount; break; }
       }
       if (wonAmount == null) wonAmount = CASINO_PRIZES[CASINO_PRIZES.length - 1].amount;
-      playerState.coins = Math.max(0, playerState.coins - CASINO_COST + wonAmount);
-      persistLocal();
+      playerState.coins = Math.max(0, playerState.coins - CASINO_COST);
     }
 
     updateUI();
 
+    // Точний розрахунок кута з нормалізацією по 360°, щоб сектор гарантовано ставав під верхню стрілку
     const targetSectorAngle = wheelAngleForPrize(wonAmount);
-    const extraSpins = 5 + Math.floor(Math.random() * 3);
-    wheelCurrentRotation += extraSpins * 360 + (360 - targetSectorAngle);
+    const desiredFinalMod = (360 - (targetSectorAngle % 360)) % 360;
+    const currentMod = ((wheelCurrentRotation % 360) + 360) % 360;
+    const deltaToTarget = (desiredFinalMod - currentMod + 360) % 360;
+    const extraSpins = (5 + Math.floor(Math.random() * 3)) * 360;
+
+    wheelCurrentRotation += extraSpins + deltaToTarget;
     elWheelCanvas.style.transform = `rotate(${wheelCurrentRotation}deg)`;
 
     await new Promise((resolve) => setTimeout(resolve, 4300));
+
+    if (serverPlayer) {
+      applyPlayerPatch(serverPlayer);
+    } else {
+      playerState.coins += wonAmount;
+      persistLocal();
+    }
 
     const isBig = wonAmount >= 200;
     setCasinoStatus(
@@ -1729,7 +1746,7 @@ const EVENTS = [
   { id: "mirror",   title: "🪞 Дзеркало",      desc: "Світ став чорно-білим: видно лише контури",       mono: true, coinMult: 2 },
   { id: "snowwind", title: "❄️ Зимовий вітер", desc: "Сніжки летять горизонтально й збивають з курсу",  snowWind: true, coinMult: 2 },
   { id: "giftboom", title: "🎁 Подарунковий бум", desc: "Частіше з’являються x2-зірки, щити та коробки з монетами", giftBoom: true, coinMult: 2 },
-  { id: "blizzard", title: "🌪️ Хурделиця", desc: "Сильні пориви хурделиці підкидають і зносять з траєкторії", blizzard: true, coinMult: 2 },
+  { id: "blizzard", title: "🌪️ Хурделиця", desc: "Сильні пориви хурделиці підкидають і зносить з траєкторії", blizzard: true, coinMult: 2 },
   { id: "fireworks", title: "🎆 Феєрверк / Салют", desc: "У небі вибухають вогні й розкидають монети та зірочки", fireworks: true, coinMult: 2 },
   { id: "invert",    title: "🔄 Інверсія / Перевертиш", desc: "Візуальна інверсія світу на кілька секунд — лови момент!", invert: true, coinMult: 2 },
   { id: "santa_rain", title: "🎁 Дощ подарунків Санти", desc: "Зверху летять великі коробки з монетами, щитом і x2", santaRain: true, coinMult: 2 },
