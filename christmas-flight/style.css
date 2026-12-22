@@ -50,7 +50,8 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 
 .tab-screen { position: absolute; inset: 0; background: linear-gradient(180deg, #070e24 0%, #0e1f45 100%); z-index: 12; display: none; flex-direction: column; padding: 68px 18px 20px; overflow-y: auto; }
 .tab-screen.active { display: flex; }
-.screen-header { font-size: 24px; font-weight: 900; margin-bottom: 14px; text-align: center; }
+.screen-header { font-size: 24px; font-weight: 900; margin-bottom: 14px; text-align: center; display: flex; align-items: center; justify-content: center; gap: 10px; position: relative; }
+.shop-coins-pill { position: absolute; right: 0; background: rgba(250, 204, 21, 0.14); border: 1px solid rgba(250, 204, 21, 0.5); color: #fde047; font-size: 14px; font-weight: 900; padding: 6px 12px; border-radius: 999px; }
 
 .case-section { margin-bottom: 22px; }
 .case-card { background: linear-gradient(160deg, rgba(34, 55, 110, 0.9), rgba(13, 24, 56, 0.95)); border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 20px; padding: 18px; text-align: center; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4); }
@@ -264,3 +265,11 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .casino-status.win { color: #4ade80; }
 .casino-status.lose { color: #f87171; }
 .casino-status.err { color: #f87171; font-weight: 700; }
+.level-pill { background: linear-gradient(135deg, rgba(167, 139, 250, 0.25), rgba(96, 165, 250, 0.2)); border-color: rgba(167, 139, 250, 0.5); color: #c4b5fd; }
+
+.level-card { background: linear-gradient(135deg, rgba(167, 139, 250, 0.18), rgba(96, 165, 250, 0.12)); border: 1px solid rgba(167, 139, 250, 0.4); border-radius: 16px; padding: 14px 16px; margin-bottom: 12px; }
+.level-card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.level-card-title { font-size: 15px; font-weight: 900; color: #c4b5fd; }
+.level-card-xp { font-size: 12px; color: #94a3b8; font-weight: 700; }
+.level-bar { height: 10px; background: rgba(255,255,255,.1); border-radius: 999px; overflow: hidden; }
+.level-bar i { display: block; height: 100%; background: linear-gradient(90deg, #a78bfa, #60a5fa); border-radius: 999px; }
