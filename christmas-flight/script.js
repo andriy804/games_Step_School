@@ -255,6 +255,8 @@ function loadMapsFromStorage() {
 const playerState = {
   coins: Number(localStorage.getItem(STORAGE_COINS_KEY) || 0),
   bestScore: Number(localStorage.getItem(STORAGE_BEST_KEY) || 0),
+  xp: Number(localStorage.getItem(`cf_xp_${userIdKey}`) || 0),
+  level: Number(localStorage.getItem(`cf_level_${userIdKey}`) || 1),
   pendingCoins: Number(localStorage.getItem(STORAGE_PENDING_COINS_KEY) || 0),
   pendingRunScore: Number(localStorage.getItem("cf_pending_run_" + userIdKey) || 0),
   firstName: tgUser?.first_name || "Гравець",
@@ -280,6 +282,44 @@ if (!playerState.unlockedMaps.includes(playerState.selectedMap)) {
 
 function currentMap() {
   return MAP_META[playerState.selectedMap] || MAP_META.forest;
+}
+function levelForXp(xp) {
+  return Math.floor(Math.sqrt(Math.max(0, xp) / 80)) + 1;
+}
+function xpForLevel(level) {
+  return Math.pow(level - 1, 2) * 80;
+}
+function renderLevelBox() {
+  if (!elLevelBox) return;
+  const xp = playerState.xp || 0;
+  const level = playerState.level || levelForXp(xp);
+  const curFloor = xpForLevel(level);
+  const nextFloor = xpForLevel(level + 1);
+  const span = Math.max(1, nextFloor - curFloor);
+  const progress = Math.max(0, Math.min(1, (xp - curFloor) / span));
+  elLevelBox.innerHTML = `<div class="level-card">
+    <div class="level-card-top">
+      <span class="level-card-title">⭐ Рівень ${level}</span>
+      <span class="level-card-xp">${xp - curFloor} / ${span} XP</span>
+    </div>
+    <div class="level-bar"><i style="width:${progress * 100}%"></i></div>
+  </div>`;
+}
+async function addXp(reason, value) {
+  nextPlayerPatchToken();
+  if (!tg?.initData) return;
+  try {
+    const res = await callFlightApi({ action: "add_xp", reason, value });
+    if (res?.player) {
+      playerState.xp = res.player.xp ?? playerState.xp;
+      playerState.level = res.player.level ?? playerState.level;
+      persistLocal();
+      updateUI();
+      renderLevelBox();
+    }
+  } catch (err) {
+    console.error("add_xp failed:", err);
+  }
 }
 
 const elPlayerName = document.getElementById("player-name");
@@ -310,6 +350,9 @@ const elCase2Status = document.getElementById("case2-status");
 const elCase2RouletteWrap = document.getElementById("case2-roulette-wrap");
 const elCase2RouletteTrack = document.getElementById("case2-roulette-track");
 const elMapGrid = document.getElementById("map-grid");
+const elHudLevel = document.getElementById("hud-level");
+const elLevelBox = document.getElementById("level-box");
+const elShopTotalCoins = document.getElementById("shop-total-coins");
 
 let state = "start"; // start | countdown | playing | gameover
 let score = 0;
@@ -325,6 +368,8 @@ function persistLocal() {
     localStorage.setItem(STORAGE_SELECTED_SKIN_KEY, playerState.selectedSkin);
     localStorage.setItem(STORAGE_MAPS_KEY, JSON.stringify(playerState.unlockedMaps));
     localStorage.setItem(STORAGE_SELECTED_MAP_KEY, playerState.selectedMap);
+    localStorage.setItem(`cf_xp_${userIdKey}`, String(playerState.xp));
+    localStorage.setItem(`cf_level_${userIdKey}`, String(playerState.level));
   } catch (_) {}
 }
 
@@ -341,6 +386,8 @@ function updateUI() {
   setText(elTotalCoins, "tc", displayCoins);
   setText(elStartCoins, "sc", playerState.coins);
   setText(elStartBest, "sb", playerState.bestScore);
+  setText(elShopTotalCoins, "shc", displayCoins);
+  setText(elHudLevel, "lvl", playerState.level || 1);
 }
 updateUI();
 
@@ -575,6 +622,8 @@ function nextPlayerPatchToken() {
 function applyPlayerPatch(player) {
   if (!player) return;
   playerState.coins = player.coins ?? playerState.coins;
+  playerState.xp = player.xp ?? playerState.xp;
+  playerState.level = player.level ?? playerState.level;
   playerState.bestScore = Math.max(playerState.bestScore, player.best_score ?? 0);
 
   const serverSkins = parseListField(player.unlocked_skins, ALL_SKIN_ORDER, "snowman");
@@ -1262,6 +1311,7 @@ function leaderRowHtml(rank, item, isMe, pinned, isTargetAbove = false) {
   const top = !pinned && rank <= 3 ? ` top${rank}` : "";
   const coinsMain = activeLeaderSort === "coins" ? "main" : "";
   const scoreMain = activeLeaderSort === "best_score" ? "main" : "";
+  const levelMain = activeLeaderSort === "level" ? "main" : "";
   const fmt = (v) => (v === null || v === undefined ? "—" : Number(v).toLocaleString("uk-UA"));
   return `
     <div class="leader-row${top} ${isMe ? "me" : ""} ${pinned ? "pinned" : ""} ${isTargetAbove ? "target-above" : ""}">
@@ -1273,6 +1323,7 @@ function leaderRowHtml(rank, item, isMe, pinned, isTargetAbove = false) {
         </div>
       </div>
       <div class="leader-stats">
+        <span class="lb-stat ${levelMain}">⭐ ${fmt(item.level)}</span>
         <span class="lb-stat ${coinsMain}">🪙 ${fmt(item.coins)}</span>
         <span class="lb-stat ${scoreMain}">🏁 ${fmt(item.best_score)}</span>
       </div>
@@ -1594,6 +1645,7 @@ elQuestsList.addEventListener("click", (e) => {
   if (!reward) return;
   playerState.coins += reward;
   playerState.pendingCoins += reward;
+  addXp("quest");
   persistLocal(); saveQuests(); updateUI(); renderQuests(); updateQuestDot();
   sfxCoin(); haptic("notification", "success");
   syncAndFlush();
@@ -2073,6 +2125,7 @@ function resetGame() {
   updateUI();
   startScreen.classList.add("hidden");
   gameoverScreen.classList.add("hidden");
+  addXp("run_start");
 }
 
 function flap() {
@@ -2183,6 +2236,7 @@ function triggerGameOver() {
     if (state === "gameover") gameoverScreen.classList.remove("hidden");
   }, GAME_OVER_DELAY_MS);
   saveRunResult(runCoins, score);
+  addXp("score", score);
 }
 
 /* ---------------- Santa miniboss ---------------- */
@@ -2301,6 +2355,7 @@ function updateBoss(dt, speed) {
     const reward = BOSS_REWARD * coinMul();
     runCoins += reward;
     achProgress("boss_1", 1);
+    addXp("boss");
     spawnCoinFeedback(W / 2, H * 0.35, `🎁 +${reward} 🪙`);
     sfxCaseWin();
     haptic("notification", "success");
@@ -3334,6 +3389,16 @@ function loadStreak() {
   return st;
 }
 let streakState = loadStreak();
+if (streakState.lastDay === questDay() && streakState.count >= 1) {
+  // перший вхід сьогодні вже зафіксовано в loadStreak(); нараховуємо XP один раз на день
+  const dailyXpKey = `cf_daily_xp_${userIdKey}`;
+  const today = questDay();
+  const lastXpDay = Number(localStorage.getItem(dailyXpKey) || -1);
+  if (lastXpDay !== today) {
+    localStorage.setItem(dailyXpKey, String(today));
+    addXp("daily_login");
+  }
+}
 function streakRewardAmount(dayNum) {
   return STREAK_REWARDS[Math.min(Math.max(0, dayNum - 1), STREAK_REWARDS.length - 1)];
 }
@@ -3456,6 +3521,7 @@ function renderStreakAndAchievements() {
         saveAch();
         playerState.coins += def.reward;
         playerState.pendingCoins += def.reward;
+        addXp("achievement");
         persistLocal();
         updateUI();
         renderStreakAndAchievements();
@@ -3472,6 +3538,7 @@ const origRenderQuests = renderQuests;
 renderQuests = function () {
   origRenderQuests();
   renderStreakAndAchievements();
+  renderLevelBox();
 };
 updateQuestDot();
 
