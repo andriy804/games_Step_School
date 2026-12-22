@@ -12,10 +12,11 @@
     <div id="viewport">
       <canvas id="game"></canvas>
 
-      <div class="hud">
-        <div class="pill">👤 <span id="player-name">Гравець</span><span id="hud-dev-badge"></span></div>
-        <div class="pill">🪙 <span id="total-coins">0</span></div>
-      </div>
+<div class="hud">
+  <div class="pill">👤 <span id="player-name">Гравець</span><span id="hud-dev-badge"></span></div>
+  <div class="pill level-pill" id="hud-level-pill">⭐ Lvl <span id="hud-level">1</span></div>
+  <div class="pill">🪙 <span id="total-coins">0</span></div>
+</div>
 
       <div class="score-center" id="live-score">0</div>
       <div class="multiplier-pill" id="multiplier-pill">⚡ x2 монети: 8с</div>
@@ -66,7 +67,10 @@
       </div>
 
       <div class="tab-screen" id="shop-screen">
-        <div class="screen-header">Магазин</div>
+        <div class="screen-header">
+          Магазин
+          <span class="shop-coins-pill">🪙 <span id="shop-total-coins">0</span></span>
+      </div>
 
         <div class="case-section">
           <div class="case-card">
@@ -157,6 +161,7 @@
 
       <div class="tab-screen" id="quests-screen">
         <div class="screen-header">Завдання, серія та ачівки</div>
+        <div id="level-box"></div>
         <div id="streak-box"></div>
         <div id="quests-list"></div>
         <div class="screen-header" style="font-size:18px;margin-top:16px;">🏅 Досягнення</div>
@@ -183,6 +188,7 @@
           <span>Сортувати:</span>
           <button class="lb-chip active" data-sort="coins" type="button">🪙 Монети</button>
           <button class="lb-chip" data-sort="best_score" type="button">🏁 Відстань</button>
+          <button class="lb-chip" data-sort="level" type="button">⭐ Рівень</button>
         </div>
         <div class="leaders-list" id="leaders-list">
           <div class="lb-empty">Завантаження...</div>
