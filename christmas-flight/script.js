@@ -1421,7 +1421,7 @@ async function refreshLeaderboards(period = activeLeaderPeriod) {
     return;
   }
   try {
-    await Promise.all([fetchLeaders(period, "coins"), fetchLeaders(period, "best_score")]);
+    await Promise.all([fetchLeaders(period, "coins"), fetchLeaders(period, "best_score"), fetchLeaders(period, "level")]);;
   } catch (err) {
     console.error("Leaderboard refresh failed:", err);
     if (lb[period].coins === null) {
