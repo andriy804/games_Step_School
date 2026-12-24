@@ -229,8 +229,25 @@ const MAP_META = {
     fogColor: "28, 10, 22",
     decoType: "fair",
   },
+  icecave: {
+    name: "Крижана печера",
+    emoji: "❄️",
+    desc: "Містична печера з кристалами, північним сяйвом і крижаними бурульками",
+    price: 300,
+    sky: ["#0a1030", "#141a45", "#1f2d5c"],
+    moon: "#dbeafe",
+    groundTop: "#cfe8f7",
+    groundBody: "#13244a",
+    decoColorFar: "#2a3f74",
+    decoColorNear: "#16275a",
+    pipeBody: "#0f3b4a",
+    pipeStripe: "#2dd4bf",
+    pipeCap: "#5eead4",
+    fogColor: "10, 16, 48",
+    decoType: "crystals",
+  },
 };
-const MAP_ORDER = ["forest", "city", "fair"];
+const MAP_ORDER = ["forest", "city", "fair", "icecave"];
 
 function parseListField(raw, allowed, fallbackItem) {
   let list = raw;
@@ -831,6 +848,36 @@ function drawBuildingGeneric(g, x, baseY, hgt, w, color) {
   }
 }
 
+function drawCrystalClusterGeneric(g, x, baseY, hgt, color) {
+  const w = hgt * 0.5;
+  const spikes = [
+    { dx: -w * 0.3, h: hgt * 0.85, w: w * 0.22 },
+    { dx: 0,         h: hgt,        w: w * 0.28 },
+    { dx: w * 0.32,  h: hgt * 0.65, w: w * 0.2 },
+  ];
+  for (const s of spikes) {
+    const top = baseY - s.h;
+    g.fillStyle = color;
+    g.beginPath();
+    g.moveTo(x + s.dx - s.w / 2, baseY);
+    g.lineTo(x + s.dx + s.w / 2, baseY);
+    g.lineTo(x + s.dx, top);
+    g.closePath();
+    g.fill();
+    g.fillStyle = "rgba(255,255,255,0.28)";
+    g.beginPath();
+    g.moveTo(x + s.dx, top);
+    g.lineTo(x + s.dx + s.w * 0.12, top + s.h * 0.4);
+    g.lineTo(x + s.dx - s.w * 0.08, top + s.h * 0.4);
+    g.closePath();
+    g.fill();
+  }
+  g.fillStyle = "rgba(226,232,240,0.5)";
+  g.beginPath();
+  g.ellipse(x, baseY - 2, w * 0.55, hgt * 0.06, 0, 0, Math.PI * 2);
+  g.fill();
+}
+
 function renderMaps() {
   if (!elMapGrid) return;
   elMapGrid.innerHTML = MAP_ORDER.map((key) => {
@@ -1275,11 +1322,11 @@ if (elWheelCenterBtn) {
   elWheelCenterBtn.addEventListener("click", spinWheel);
 }
 
-/* ---------------- Leaderboard: all-time + weekly, coins + distance ---------------- */
+/* ---------------- Leaderboard: all-time + weekly, coins + distance + level ---------------- */
 let activeLeaderPeriod = "all";
 let activeLeaderSort = "coins";
 const LB_LIMIT = 100;
-const lb = { all: { coins: null, best_score: null }, weekly: { coins: null, best_score: null } };
+const lb = { all: { coins: null, best_score: null, level: null }, weekly: { coins: null, best_score: null } };
 const lbRank = { all: {}, weekly: {} };
 const lbNeighbor = { all: {}, weekly: {} };
 const lbError = { all: "", weekly: "" };
@@ -1337,7 +1384,7 @@ function renderLeaders() {
   if (period === "weekly") updateResetTimer();
 
   const list = lb[period][sort];
-  if (list === null) {
+  if (list === null || list === undefined) {
     elLeadersList.innerHTML = `<div class="lb-empty">${esc(lbError[period] || "Завантаження...")}</div>`;
     return;
   }
@@ -1350,14 +1397,14 @@ function renderLeaders() {
   const elRivalBanner = document.getElementById("lb-rival-banner");
   if (elRivalBanner) {
     if (hint && hint.mode === "catch_up") {
-      const unit = sort === "best_score" ? "очок" : "монет";
+      const unit = sort === "best_score" ? "очок" : sort === "level" ? "XP" : "монет";
       const targetName = esc(hint.targetPlayer?.first_name || "сусіда");
       elRivalBanner.classList.remove("hidden");
       elRivalBanner.innerHTML = hint.diff > 0
         ? `🎯 До обгону <b>${targetName}</b> не вистачає <b>+${Number(hint.diff).toLocaleString("uk-UA")}</b> ${unit}!`
         : `⚔️ У тебе та <b>${targetName}</b> порівну ${unit} — ще <b>+1</b> для обгону!`;
     } else if (hint && hint.mode === "lead_ahead") {
-      const unit = sort === "best_score" ? "очок" : "монет";
+      const unit = sort === "best_score" ? "очок" : sort === "level" ? "XP" : "монет";
       elRivalBanner.classList.remove("hidden");
       elRivalBanner.innerHTML = `👑 Ти на 1-му місці! Відрив від найближчого переслідувача: <b>+${Number(hint.diff).toLocaleString("uk-UA")}</b> ${unit}`;
     } else {
@@ -1382,6 +1429,7 @@ function renderLeaders() {
       username: playerState.username,
       coins: my.coins ?? (period === "all" ? playerState.coins : null),
       best_score: my.best_score ?? (period === "all" ? playerState.bestScore : null),
+      level: period === "all" ? playerState.level : null,
     };
     pinnedHtml = leaderRowHtml(my.rank, mine, true, true);
   }
@@ -1421,7 +1469,11 @@ async function refreshLeaderboards(period = activeLeaderPeriod) {
     return;
   }
   try {
-    await Promise.all([fetchLeaders(period, "coins"), fetchLeaders(period, "best_score"), fetchLeaders(period, "level")]);;
+    if (period === "weekly") {
+      await Promise.all([fetchLeaders(period, "coins"), fetchLeaders(period, "best_score")]);
+    } else {
+      await Promise.all([fetchLeaders(period, "coins"), fetchLeaders(period, "best_score"), fetchLeaders(period, "level")]);
+    }
   } catch (err) {
     console.error("Leaderboard refresh failed:", err);
     if (lb[period].coins === null) {
@@ -1436,6 +1488,9 @@ async function refreshLeaderboards(period = activeLeaderPeriod) {
 function setLeaderPeriod(period) {
   activeLeaderPeriod = period;
   periodBtns.forEach((b) => b.classList.toggle("active", b.dataset.period === period));
+  const levelBtn = document.querySelector('.lb-chip[data-sort="level"]');
+  if (levelBtn) levelBtn.classList.toggle("hidden", period === "weekly");
+  if (period === "weekly" && activeLeaderSort === "level") setLeaderSort("coins");
   renderLeaders();
   refreshLeaderboards(period);
 }
@@ -1694,6 +1749,10 @@ const startScreen = document.getElementById("start-screen");
 const gameoverScreen = document.getElementById("gameover-screen");
 const startBtn = document.getElementById("start-btn");
 const restartBtn = document.getElementById("restart-btn");
+const continueBtn = document.getElementById("continue-btn");
+
+const CONTINUE_COST = 50;
+let continueUsedThisRun = false;
 
 var qualityDpr = 1.15, fxLow = false, cachesReady = false, cacheKey = "";
 var perfAvg = 16, perfBad = 0, qualityLevel = 2;
@@ -1774,14 +1833,49 @@ let shields = [];
 let shieldActive = false;
 let shieldTimeLeft = 0;
 
-const BOSS_EVERY = 50;
-const BOSS_WAVES = 6;
-const BOSS_WAVE_INTERVAL = 1.15;
-const BOSS_GAP = 205;
+/* ---------------- Boss system: Santa, Snow Golem, Deer Shaman ---------------- */
+// Цикл босів: Санта(25) → Голем(+10=35) → Олень(+15=50) → знову Санта(+60=110) → ...
+const BOSS_CYCLE = [
+  { type: "santa", offset: 0 },
+  { type: "golem", offset: 10 },
+  { type: "deer", offset: 15 },
+];
+const BOSS_CYCLE_LENGTH = 60; // крок між повтореннями циклу
+const BOSS_FIRST_SCORE = 25;
+
 const BOSS_REWARD = 15;
 const GIFT = 42;
 let boss = null;
-let nextBossScore = BOSS_EVERY;
+let bossQueue = []; // черга наступних порогів очок для босів цього циклу
+
+function buildBossQueueFromCycleIndex(cycleStart) {
+  return BOSS_CYCLE.map((b) => ({ type: b.type, score: cycleStart + b.offset }));
+}
+// Перший цикл стартує так, що перший бос (Санта) буде рівно на BOSS_FIRST_SCORE
+let bossCycleStart = BOSS_FIRST_SCORE - BOSS_CYCLE[0].offset;
+bossQueue = buildBossQueueFromCycleIndex(bossCycleStart);
+
+function nextBossThreshold() {
+  return bossQueue.length ? bossQueue[0].score : Infinity;
+}
+function popNextBossType() {
+  const next = bossQueue.shift();
+  if (!bossQueue.length) {
+    bossCycleStart += BOSS_CYCLE_LENGTH;
+    bossQueue = buildBossQueueFromCycleIndex(bossCycleStart);
+  }
+  return next ? next.type : "santa";
+}
+function resetBossQueue() {
+  bossCycleStart = BOSS_FIRST_SCORE - BOSS_CYCLE[0].offset;
+  bossQueue = buildBossQueueFromCycleIndex(bossCycleStart);
+}
+
+const BOSS_META = {
+  santa:  { name: "Санта", icon: "🎅", introText: "🎅 Санта летить!" },
+  golem:  { name: "Сніговий Голем", icon: "⛄", introText: "⛄ Сніговий Голем прокинувся!" },
+  deer:   { name: "Олень-шаман", icon: "🦌", introText: "🦌 Олень-шаман насилає чари!" },
+};
 
 /* ---------------- Random events ---------------- */
 const EVENTS = [
@@ -2076,7 +2170,7 @@ function resetGame() {
   runStartBest = playerState.bestScore;
   recordBroken = false;
   boss = null;
-  nextBossScore = BOSS_EVERY;
+  resetBossQueue();
   resetEvents();
   activeEvent = null;
   eventTimeLeft = 0;
@@ -2122,6 +2216,7 @@ function resetGame() {
   elShieldPill.classList.remove("active");
   if (elFailReactionText) elFailReactionText.textContent = "";
   state = "countdown";
+  continueUsedThisRun = false;
   updateUI();
   startScreen.classList.add("hidden");
   gameoverScreen.classList.add("hidden");
@@ -2134,6 +2229,51 @@ function flap() {
   sfxJump();
   haptic("impact", "light");
 }
+function continueRun() {
+  if (continueUsedThisRun) return;
+  if (playerState.coins < CONTINUE_COST) {
+    haptic("notification", "warning");
+    return;
+  }
+
+  continueUsedThisRun = true;
+  playerState.coins -= CONTINUE_COST;
+  playerState.pendingCoins = Math.max(0, playerState.pendingCoins - CONTINUE_COST);
+  persistLocal();
+  updateUI();
+  syncAndFlush();
+
+  clearTimeout(gameOverTimer);
+  gameoverScreen.classList.add("hidden");
+  continueBtn.classList.add("hidden");
+
+  // Воскрешаємо пташку в центрі екрана, не скидаючи забіг
+  bird.x = Math.min(120, W * 0.26);
+  bird.y = H * 0.45;
+  bird.vy = JUMP_VEL * 0.6;
+  birdDead = false;
+
+  // Прибираємо перешкоди надто близько до гравця, щоб одразу не вмерти знову
+  pipes = pipes.filter((p) => p.x > bird.x + 160);
+  if (boss) {
+    if (boss.kind === "golem") boss.snowballs = boss.snowballs.filter((s) => s.x > bird.x + 160);
+    else if (boss.kind === "santa") boss.gifts = boss.gifts.filter((g) => g.x > bird.x + 160);
+    else if (boss.kind === "deer") boss = null; // крижану стіну безпечно просто прибрати
+  }
+
+  shieldActive = true;
+  shieldTimeLeft = 2.5; // коротка недоторканність після воскресіння
+  elShieldPill.classList.add("active");
+
+  state = "playing";
+  runStartPerfMs = performance.now();
+  spawnTimer = 0.4;
+
+  sfxCaseWin();
+  haptic("notification", "success");
+}
+
+continueBtn.addEventListener("click", continueRun);
 
 function spawnPipeAndCoin() {
   const gap = currentPipeGap(score);
@@ -2233,15 +2373,18 @@ function triggerGameOver() {
   spawnDeathBurst();
   clearTimeout(gameOverTimer);
   gameOverTimer = setTimeout(() => {
-    if (state === "gameover") gameoverScreen.classList.remove("hidden");
+    if (state === "gameover") {
+      gameoverScreen.classList.remove("hidden");
+      const canContinue = !continueUsedThisRun && playerState.coins >= CONTINUE_COST;
+      continueBtn.classList.toggle("hidden", !canContinue);
+    }
   }, GAME_OVER_DELAY_MS);
   saveRunResult(runCoins, score);
   addXp("score", score);
 }
 
-/* ---------------- Santa miniboss ---------------- */
-function spawnGiftWall() {
-  const b = boss;
+/* ---------------- Santa boss: gift wall with a gap ---------------- */
+function spawnGiftWall(b) {
   const minC = 110 + BOSS_GAP / 2;
   const maxC = H - 70 - BOSS_GAP / 2;
   let cy = b.lastGap + (Math.random() * 2 - 1) * 160;
@@ -2300,15 +2443,7 @@ function drawSanta(x, y) {
   ctx.restore();
 }
 
-function updateBoss(dt, speed) {
-  if (!boss && score >= nextBossScore) {
-    boss = { phase: "wait", x: W + 150, y: 64, wave: 0, timer: 0, t: 0, gifts: [], lastGap: H * 0.48, passed: {} };
-    nextBossScore += BOSS_EVERY;
-    spawnCoinFeedback(W / 2, H * 0.3, "🎅 Санта летить!");
-    haptic("notification", "warning");
-  }
-  const b = boss;
-  if (!b) return;
+function updateSantaBoss(b, dt, speed) {
   b.t += dt;
 
   if (b.phase === "wait") {
@@ -2319,7 +2454,7 @@ function updateBoss(dt, speed) {
   } else if (b.phase === "drop") {
     b.timer -= dt;
     if (b.timer <= 0) {
-      spawnGiftWall();
+      spawnGiftWall(b);
       playTone(300, 0.15, "triangle", 0.15, 520);
       haptic("impact", "medium");
       b.timer = BOSS_WAVE_INTERVAL;
@@ -2342,7 +2477,7 @@ function updateBoss(dt, speed) {
     const dyy = Math.max(Math.abs(bird.y - g.y) - GIFT / 2, 0);
     if (Math.hypot(dx, dyy) < hitR && !shieldActive) {
       triggerGameOver();
-      return;
+      return true;
     }
     if (!b.passed[g.wall] && g.x + GIFT / 2 < bird.x - hitR) {
       b.passed[g.wall] = true;
@@ -2352,20 +2487,301 @@ function updateBoss(dt, speed) {
   }
 
   if (b.phase === "out" && b.gifts.length === 0) {
-    const reward = BOSS_REWARD * coinMul();
-    runCoins += reward;
-    achProgress("boss_1", 1);
-    addXp("boss");
-    spawnCoinFeedback(W / 2, H * 0.35, `🎁 +${reward} 🪙`);
-    sfxCaseWin();
-    haptic("notification", "success");
-    lastGapY = b.lastGap;
-    spawnTimer = SPAWN_INTERVAL - 0.6;
-    boss = null;
-    updateUI();
+    finishBoss(b);
   } else {
     drawSanta(b.x, b.y + Math.sin(b.t * 3) * 6);
   }
+  return false;
+}
+
+/* ---------------- Snow Golem boss: throws arcing snowballs ---------------- */
+function drawSnowGolem(x, y, throwT) {
+  ctx.save();
+  ctx.translate(x, y);
+  const armSwing = Math.sin(throwT * 8) * 0.3;
+  // body
+  ctx.fillStyle = "#e5edf5";
+  ctx.beginPath(); ctx.ellipse(0, 10, 30, 26, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "rgba(148,163,184,0.6)"; ctx.lineWidth = 2; ctx.stroke();
+  // head
+  ctx.beginPath(); ctx.arc(0, -24, 19, 0, Math.PI * 2); ctx.fill();
+  ctx.stroke();
+  // eyes
+  ctx.fillStyle = "#1e3a8a";
+  ctx.beginPath(); ctx.arc(-7, -27, 2.6, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(7, -27, 2.6, 0, Math.PI * 2); ctx.fill();
+  // icy crown spikes
+  ctx.fillStyle = "#bae6fd";
+  for (let k = -1; k <= 1; k++) {
+    ctx.beginPath();
+    ctx.moveTo(k * 10 - 4, -40);
+    ctx.lineTo(k * 10 + 4, -40);
+    ctx.lineTo(k * 10, -52);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // throwing arm (right)
+  ctx.save();
+  ctx.translate(26, -6);
+  ctx.rotate(-0.6 + armSwing);
+  ctx.fillStyle = "#cbd5e1";
+  ctx.fillRect(-6, 0, 12, 30);
+  ctx.restore();
+  // left arm
+  ctx.save();
+  ctx.translate(-26, -6);
+  ctx.rotate(0.3);
+  ctx.fillStyle = "#cbd5e1";
+  ctx.fillRect(-6, 0, 12, 26);
+  ctx.restore();
+  ctx.restore();
+}
+
+function spawnSnowball(b) {
+  b.snowballs.push({
+    x: b.x - 10,
+    y: b.y,
+    vx: -(300 + Math.random() * 60),
+    r: 13,
+  });
+  playTone(260, 0.12, "triangle", 0.18, 180);
+}
+
+function updateGolemBoss(b, dt, speed) {
+  b.t += dt;
+
+  if (b.phase === "wait") {
+    if (pipes.every((p) => p.x < W * 0.45)) b.phase = "in";
+  } else if (b.phase === "in") {
+    b.x -= 340 * dt;
+    if (b.x <= W - 110) {
+      b.x = W - 110;
+      b.phase = "attack";
+      b.timer = 0.6;
+      b.bobBase = b.y;
+    }
+  } else if (b.phase === "attack") {
+    // Голем рухається вгору-вниз, поки атакує
+    b.y = b.bobBase + Math.sin(b.t * 1.8) * 90;
+    b.y = Math.max(90, Math.min(H - 110, b.y));
+
+    b.timer -= dt;
+    if (b.timer <= 0) {
+      spawnSnowball(b);
+      haptic("impact", "medium");
+      b.throws = (b.throws || 0) + 1;
+      b.timer = 0.85;
+      if (b.throws >= b.totalThrows) b.phase = "out";
+    }
+  } else {
+    b.x += 240 * dt;
+  }
+
+  drawSnowGolem(b.x, b.y, b.t);
+
+  const hitR = bird.radius * 0.8;
+  for (let i = b.snowballs.length - 1; i >= 0; i--) {
+    const s = b.snowballs[i];
+    s.x += s.vx * dt;
+
+    ctx.save();
+    ctx.fillStyle = "#f8fafc";
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "rgba(148,163,184,0.7)"; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.restore();
+
+    if (!s.passed && s.x < bird.x - hitR) {
+      s.passed = true;
+      addScore(1);
+    }
+    if (Math.hypot(bird.x - s.x, bird.y - s.y) < hitR + s.r && !shieldActive) {
+      triggerGameOver();
+      return true;
+    }
+    if (s.x < -40) b.snowballs.splice(i, 1);
+  }
+
+  if (b.phase === "out" && b.snowballs.length === 0) {
+    finishBoss(b);
+  }
+  return false;
+}
+
+/* ---------------- Deer Shaman boss: narrowing ice walls ---------------- */
+function drawDeerShaman(x, y, t) {
+  ctx.save();
+  ctx.translate(x, y);
+  const bob = Math.sin(t * 2.4) * 4;
+  ctx.translate(0, bob);
+  // body
+  ctx.fillStyle = "#92400e";
+  ctx.beginPath(); ctx.ellipse(0, 8, 22, 26, 0, 0, Math.PI * 2); ctx.fill();
+  // head
+  ctx.fillStyle = "#b45309";
+  ctx.beginPath(); ctx.ellipse(0, -22, 14, 16, 0, 0, Math.PI * 2); ctx.fill();
+  // antlers
+  ctx.strokeStyle = "#78350f"; ctx.lineWidth = 3; ctx.lineCap = "round";
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(side * 6, -34);
+    ctx.lineTo(side * 18, -50);
+    ctx.lineTo(side * 12, -46);
+    ctx.moveTo(side * 18, -50);
+    ctx.lineTo(side * 26, -44);
+    ctx.stroke();
+  }
+  // glowing eyes
+  const glow = 0.5 + 0.5 * Math.abs(Math.sin(t * 3));
+  ctx.fillStyle = `rgba(165, 243, 252, ${0.6 + glow * 0.4})`;
+  ctx.beginPath(); ctx.arc(-5, -22, 2.6, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(5, -22, 2.6, 0, Math.PI * 2); ctx.fill();
+  // staff
+  ctx.strokeStyle = "#d6d3d1"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(20, -10); ctx.lineTo(20, 34); ctx.stroke();
+  ctx.fillStyle = `rgba(165, 243, 252, ${0.5 + glow * 0.5})`;
+  ctx.beginPath(); ctx.arc(20, -14, 6 + glow * 2, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function drawIceWall(x, topH, bottomY, bottomH) {
+  ctx.save();
+  const grad = ctx.createLinearGradient(x, 0, x + PIPE_WIDTH, 0);
+  grad.addColorStop(0, "rgba(125, 211, 252, 0.55)");
+  grad.addColorStop(0.5, "rgba(224, 242, 254, 0.85)");
+  grad.addColorStop(1, "rgba(125, 211, 252, 0.55)");
+  ctx.fillStyle = grad;
+  if (topH > 0) ctx.fillRect(x, 0, PIPE_WIDTH, topH);
+  if (bottomH > 0) ctx.fillRect(x, bottomY, PIPE_WIDTH, bottomH);
+  ctx.strokeStyle = "rgba(255,255,255,0.8)";
+  ctx.lineWidth = 2;
+  if (topH > 0) ctx.strokeRect(x + 1, 1, PIPE_WIDTH - 2, topH - 2);
+  if (bottomH > 0) ctx.strokeRect(x + 1, bottomY + 1, PIPE_WIDTH - 2, bottomH - 2);
+  ctx.restore();
+}
+
+function updateDeerBoss(b, dt, speed) {
+  b.t += dt;
+
+  if (b.phase === "wait") {
+    if (pipes.every((p) => p.x < W * 0.45)) b.phase = "in";
+  } else if (b.phase === "in") {
+    b.x -= 330 * dt;
+    if (b.x <= W - 100) { b.x = W - 100; b.phase = "narrow"; b.wallX = W + 40; b.gapNow = b.gapStart; }
+  } else if (b.phase === "narrow") {
+    b.wallX -= speed * dt;
+    b.gapNow = Math.max(b.gapMin, b.gapNow - b.narrowRate * dt);
+    if (b.wallX < bird.x - PIPE_WIDTH && !b.scored) {
+      b.scored = true;
+      addScore(1);
+    }
+    if (b.wallX < -PIPE_WIDTH) b.phase = "out";
+  } else {
+    b.x += 250 * dt;
+  }
+
+  drawDeerShaman(b.x, b.y, b.t);
+
+  if (b.phase === "narrow") {
+    const topH = b.centerY - b.gapNow / 2;
+    const bottomY = b.centerY + b.gapNow / 2;
+    const bottomH = H - 36 - bottomY;
+    drawIceWall(b.wallX, topH, bottomY, bottomH);
+
+    const hitR = bird.radius * 0.78;
+    const inX = bird.x + hitR > b.wallX && bird.x - hitR < b.wallX + PIPE_WIDTH;
+    if (inX && (bird.y - hitR < topH || bird.y + hitR > bottomY) && !shieldActive) {
+      triggerGameOver();
+      return true;
+    }
+  }
+
+  if (b.phase === "out") {
+    finishBoss(b);
+  }
+  return false;
+}
+
+function finishBoss(b) {
+  const reward = BOSS_REWARD * coinMul();
+  runCoins += reward;
+  achProgress("boss_1", 1);
+  addXp("boss");
+  const meta = BOSS_META[b.kind] || BOSS_META.santa;
+  spawnCoinFeedback(W / 2, H * 0.35, `${meta.icon} +${reward} 🪙`);
+  sfxCaseWin();
+  haptic("notification", "success");
+  if (b.lastGap !== undefined) lastGapY = b.lastGap;
+  spawnTimer = SPAWN_INTERVAL - 0.6;
+  boss = null;
+  updateUI();
+}
+
+function spawnBoss(kind) {
+  const meta = BOSS_META[kind] || BOSS_META.santa;
+  spawnCoinFeedback(W / 2, H * 0.3, meta.introText);
+  haptic("notification", "warning");
+
+  if (kind === "golem") {
+    boss = {
+      kind: "golem",
+      phase: "wait",
+      x: W + 150,
+      y: H * 0.42,
+      t: 0,
+      timer: 0,
+      throws: 0,
+      totalThrows: 5,
+      snowballs: [],
+    };
+  } else if (kind === "deer") {
+    const minC = 110 + 140 / 2;
+    const maxC = H - 70 - 140 / 2;
+    const centerY = Math.max(minC, Math.min(maxC, lastGapY));
+    boss = {
+      kind: "deer",
+      phase: "wait",
+      x: W + 150,
+      y: Math.max(90, centerY - 60),
+      t: 0,
+      centerY,
+      gapStart: 260,
+      gapMin: 120,
+      narrowRate: 34,
+      scored: false,
+    };
+  } else {
+    boss = {
+      kind: "santa",
+      phase: "wait",
+      x: W + 150,
+      y: 64,
+      wave: 0,
+      timer: 0,
+      t: 0,
+      gifts: [],
+      lastGap: H * 0.48,
+      passed: {},
+    };
+  }
+}
+
+const BOSS_GAP = 205;
+const BOSS_WAVES = 6;
+const BOSS_WAVE_INTERVAL = 1.15;
+
+function updateBoss(dt, speed) {
+  if (!boss && score >= nextBossThreshold()) {
+    const kind = popNextBossType();
+    spawnBoss(kind);
+  }
+  const b = boss;
+  if (!b) return;
+
+  let ended = false;
+  if (b.kind === "golem") ended = updateGolemBoss(b, dt, speed);
+  else if (b.kind === "deer") ended = updateDeerBoss(b, dt, speed);
+  else ended = updateSantaBoss(b, dt, speed);
+  return ended;
 }
 
 /* ---------------- Garlands along the top, blinking to the music beat ---------------- */
@@ -2901,8 +3317,20 @@ function drawFrozenWorld() {
   for (const b of bonusStars) if (!b.collected) drawBonusStar(b, 0);
   for (const sh of shields) if (!sh.collected) drawShieldOrb(sh, 0);
   if (boss) {
-    for (const g of boss.gifts) drawGift(g);
-    drawSanta(boss.x, boss.y);
+    if (boss.kind === "golem") {
+      for (const s of boss.snowballs) { ctx.save(); ctx.fillStyle = "#f8fafc"; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
+      drawSnowGolem(boss.x, boss.y, boss.t);
+    } else if (boss.kind === "deer") {
+      if (boss.phase === "narrow") {
+        const topH = boss.centerY - boss.gapNow / 2;
+        const bottomY = boss.centerY + boss.gapNow / 2;
+        drawIceWall(boss.wallX, topH, bottomY, H - 36 - bottomY);
+      }
+      drawDeerShaman(boss.x, boss.y, boss.t);
+    } else {
+      for (const g of boss.gifts) drawGift(g);
+      drawSanta(boss.x, boss.y);
+    }
   }
   drawFog(fogScore());
 }
