@@ -176,6 +176,18 @@ ALL_SKIN_ORDER.forEach((key) => {
   skinImages[key] = rec;
 });
 
+const mapBgImages = {};
+function loadMapBgImage(key, file) {
+  const img = new Image();
+  const rec = { img, loaded: false };
+  img.onload = () => { rec.loaded = true; };
+  img.onerror = () => { rec.loaded = false; };
+  img.src = file;
+  mapBgImages[key] = rec;
+}
+loadMapBgImage("hogwarts", "Harry_Potter_background.jpeg");
+
+
 /* ---------------- Maps ---------------- */
 const MAP_META = {
   forest: {
@@ -246,8 +258,28 @@ const MAP_META = {
     fogColor: "10, 16, 48",
     decoType: "crystals",
   },
+
+
+  hogwarts: {
+    name: "Гоґвортс",
+    emoji: "🏰",
+    desc: "Нічний замок над озером, під місяцем і літаючими свічками",
+    price: 350,
+    sky: ["#0b0f24", "#171a36", "#232a4d"],
+    moon: "#f1ead2",
+    groundTop: "#1a2235",
+    groundBody: "#0c1020",
+    decoColorFar: "#141a2e",
+    decoColorNear: "#0a0e1a",
+    pipeBody: "#3a2a1a",
+    pipeStripe: "#c9a24b",
+    pipeCap: "#e8c766",
+    fogColor: "8, 10, 20",
+    decoType: "image",
+    bgImageKey: "hogwarts",
+  },
 };
-const MAP_ORDER = ["forest", "city", "fair", "icecave"];
+const MAP_ORDER = ["forest", "city", "fair", "icecave", "hogwarts"];
 
 function parseListField(raw, allowed, fallbackItem) {
   let list = raw;
@@ -724,6 +756,18 @@ async function selectSkin(key) {
 }
 
 /* ---------------- Maps: preview rendering, buying, selecting ---------------- */
+
+function drawImageCover(g, img, dx, dy, dw, dh) {
+  const iw = img.naturalWidth, ih = img.naturalHeight;
+  const scale = Math.max(dw / iw, dh / ih);
+  const sw = dw / scale, sh = dh / scale;
+  const sx = (iw - sw) / 2;
+  const syRaw = (ih - sh) / 2;
+  const sy = Math.max(0, syRaw - ih * 0.08);
+  g.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+}
+
+
 function drawMapPreview(canvasEl, mapKey) {
   const meta = MAP_META[mapKey];
   const w = canvasEl.clientWidth || 300;
@@ -733,6 +777,25 @@ function drawMapPreview(canvasEl, mapKey) {
   canvasEl.height = Math.round(h * dprLocal);
   const g = canvasEl.getContext("2d");
   g.setTransform(dprLocal, 0, 0, dprLocal, 0, 0);
+
+  if (meta.bgImageKey) {
+    const rec = mapBgImages[meta.bgImageKey];
+    if (rec && rec.loaded) {
+      drawImageCover(g, rec.img, 0, 0, w, h);
+      const pw = Math.max(16, w * 0.09);
+      const gapY = h * 0.42;
+      const gap = h * 0.4;
+      g.fillStyle = meta.pipeBody;
+      g.fillRect(w * 0.55, 0, pw, gapY - gap / 2);
+      g.fillRect(w * 0.55, gapY + gap / 2, pw, h - 8 - (gapY + gap / 2));
+      g.fillStyle = meta.pipeStripe;
+      g.globalAlpha = 0.5;
+      g.fillRect(w * 0.55, 0, pw, gapY - gap / 2);
+      g.fillRect(w * 0.55, gapY + gap / 2, pw, h - 8 - (gapY + gap / 2));
+      g.globalAlpha = 1;
+      return;
+    }
+  }
 
   const sky = g.createLinearGradient(0, 0, 0, h);
   sky.addColorStop(0, meta.sky[0]);
@@ -3043,6 +3106,19 @@ function trackPerf(ms) {
 function drawBackground(time) {
   const meta = currentMap();
   const TREE_LAYERS = treeLayersForMap(meta);
+  if (meta.bgImageKey) {
+    const rec = mapBgImages[meta.bgImageKey];
+    if (rec && rec.loaded) {
+      drawImageCover(ctx, rec.img, 0, 0, W, H);
+      ctx.fillStyle = meta.groundTop;
+      ctx.fillRect(0, H - 36, W, 36);
+      if (stormLevel > 0.01) {
+        ctx.fillStyle = `rgba(186, 200, 220, ${0.14 * stormLevel})`;
+        ctx.fillRect(0, 0, W, H);
+      }
+      return;
+    }
+  }
   if (bgStatic) ctx.drawImage(bgStatic, 0, 0, W, H);
 
   for (let i = 0; i < TREE_LAYERS.length; i++) {
