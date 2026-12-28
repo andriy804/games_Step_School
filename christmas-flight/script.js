@@ -6,7 +6,11 @@ const DEVELOPER_USERNAME = "Andriy_starchik";
 
 const tg = window.Telegram?.WebApp;
 try {
-  if (tg) { tg.ready(); tg.expand(); }
+  if (tg) {
+    tg.ready();
+    tg.expand();
+    tg.onEvent?.("viewportChanged", () => resize());
+  }
 } catch (e) {
   console.warn("Telegram WebApp init warning:", e);
 }
@@ -430,6 +434,7 @@ function updateUI() {
   if (uiCache.name !== playerState.firstName) {
     uiCache.name = playerState.firstName;
     elPlayerName.textContent = playerState.firstName;
+    elPlayerName.classList.toggle("dev-name", isDeveloper);
     elHudDevBadge.innerHTML = isDeveloper ? `<span class="dev-badge">👑 Розробник</span>` : "";
   }
   setText(elTotalCoins, "tc", displayCoins);
@@ -1428,7 +1433,7 @@ function leaderRowHtml(rank, item, isMe, pinned, isTargetAbove = false) {
       <div class="leader-left">
         <span class="leader-rank">${pinned ? `#${rank}` : medal(rank)}</span>
         <div class="leader-names">
-          <span class="leader-fname">${esc(item.first_name || "Гравець")}${isDev ? ` <span class="dev-badge">👑 Розробник</span>` : ""}${isMe ? " (ти)" : ""}${isTargetAbove ? ` <span class="rival-tag">🎯 Ціль</span>` : ""}</span>
+          <span class="leader-fname"><span class="leader-fname-text${isDev ? " dev-name" : ""}">${esc(item.first_name || "Гравець")}${isMe ? " (ти)" : ""}</span>${isDev ? ` <span class="dev-badge">👑 Розробник</span>` : ""}${isTargetAbove ? ` <span class="rival-tag">🎯 Ціль</span>` : ""}</span>
           ${item.username ? `<span class="leader-uname link" data-username="${esc(item.username)}">@${esc(item.username)}</span>` : ""}
         </div>
       </div>
