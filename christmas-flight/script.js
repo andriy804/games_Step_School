@@ -154,10 +154,42 @@ const SKIN_META2 = {
 const SKIN2_ORDER = ["deer", "owl", "owl2", "gnome", "santa", "snowman2", "gingerbread"];
 const CASE2_POOL = [...SKIN2_ORDER];
 
+/* ---------------- Skins (Case 3: Hogwarts, limited-time) ---------------- */
+const SKIN_META3 = {
+  harry:    { name: "Гаррі Поттер",       file: "Harry.png",     emoji: "⚡", fallback: "#7c2d12", rarity: "legendary" },
+  ron:      { name: "Рональд Візлі",      file: "Ron.png",       emoji: "🧡", fallback: "#b45309", rarity: "epic" },
+  hermione: { name: "Герміона Ґрейнджер", file: "Hermione.png",  emoji: "📚", fallback: "#7c3aed", rarity: "epic" },
+};
+const SKIN3_ORDER = ["harry", "ron", "hermione"];
+
+// Пул призів кейса "Гоґвортс": скіни за рідкістю + монетні нагороди.
+// weight — відносна вага (більша вага = частіше випадає).
+const CASE3_PRIZES = [
+  { type: "coins", amount: 20,  weight: 26 },
+  { type: "coins", amount: 50,  weight: 20 },
+  { type: "coins", amount: 100, weight: 12 },
+  { type: "coins", amount: 150, weight: 6 },
+  { type: "skin", skin: "ron",      weight: 10 }, // epic
+  { type: "skin", skin: "hermione", weight: 10 }, // epic
+  { type: "skin", skin: "harry",    weight: 3 },  // legendary — рідкісний
+];
+
+const RARITY_META = {
+  common:    { label: "Звичайний",    color: "#94a3b8" },
+  rare:      { label: "Рідкісний",    color: "#38bdf8" },
+  epic:      { label: "Епічний",      color: "#a78bfa" },
+  legendary: { label: "Легендарний",  color: "#fde047" },
+};
+
+// Кейс "Гоґвортс" доступний лише до цієї дати (UTC). Має збігатися з сервером!
+const CASE3_END_UTC = Date.UTC(2027, 0, 17, 0, 0, 0); // 17 січня 2027, 00:00 UTC
+function case3TimeLeftMs() { return CASE3_END_UTC - Date.now(); }
+function case3Expired() { return case3TimeLeftMs() <= 0; }
+
 // Combined registry — used wherever the code needs to know about ALL skins
 // from both cases (inventory, unlock validation, character rendering, etc).
-const ALL_SKIN_META = { ...SKIN_META, ...SKIN_META2 };
-const ALL_SKIN_ORDER = [...SKIN_ORDER, ...SKIN2_ORDER];
+const ALL_SKIN_META = { ...SKIN_META, ...SKIN_META2, ...SKIN_META3 };
+const ALL_SKIN_ORDER = [...SKIN_ORDER, ...SKIN2_ORDER, ...SKIN3_ORDER];
 
 function loadSkinsFromStorage() {
   try {
@@ -700,10 +732,12 @@ function applyPlayerPatch(player) {
 function renderInventory() {
   elInventoryGrid.innerHTML = ALL_SKIN_ORDER.map((key) => {
     const meta = ALL_SKIN_META[key];
+    const rarity = RARITY_META[meta.rarity] || RARITY_META.common;
     const unlocked = playerState.unlockedSkins.includes(key);
     const active = playerState.selectedSkin === key;
     return `
-      <div class="skin-card ${active ? "active" : ""} ${unlocked ? "" : "locked"}" data-skin="${key}">
+      <div class="skin-card rarity-${meta.rarity || "common"} ${active ? "active" : ""} ${unlocked ? "" : "locked"}" data-skin="${key}" style="--rarity-color:${rarity.color}">
+        <div class="skin-rarity-tag" style="color:${rarity.color}">${rarity.label}</div>
         <img class="skin-thumb" src="${meta.file}" alt="${meta.name}"
              onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'skin-emoji',textContent:'${meta.emoji}'}))" />
         <div class="skin-name">${meta.name}</div>
@@ -1092,7 +1126,9 @@ const CHEST2_COST = 150;
 
 function skinCardHtml(skinKey) {
   const meta = ALL_SKIN_META[skinKey];
-  return `<div class="roulette-card">
+  const rarity = RARITY_META[meta.rarity] || RARITY_META.common;
+  return `<div class="roulette-card rarity-${meta.rarity || "common"}" style="--rarity-color:${rarity.color}">
+    <div class="roulette-rarity-tag" style="color:${rarity.color}">${rarity.label}</div>
     <img class="roulette-thumb" src="${meta.file}" alt="${meta.name}"
          onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'roulette-emoji',textContent:'${meta.emoji}'}))" />
     <div class="roulette-name">${meta.name}</div>
@@ -1209,6 +1245,163 @@ makeCaseController({
   btnEl: elOpenCase2Btn,
   mode: "chest2",
 });
+
+/* ---------------- Case 3: Hogwarts (limited-time, mixed rarity + coin prizes) ---------------- */
+const CHEST3_COST = 10;
+const elOpenCase3Btn = document.getElementById("open-case3-btn");
+const elCase3Status = document.getElementById("case3-status");
+const elCase3RouletteWrap = document.getElementById("case3-roulette-wrap");
+const elCase3RouletteTrack = document.getElementById("case3-roulette-track");
+const elCase3Timer = document.getElementById("case3-timer");
+const elCase3Section = document.getElementById("case3-section");
+
+function case3PrizeCardHtml(prize) {
+  if (prize.type === "coins") {
+    return `<div class="roulette-card roulette-card-coins">
+      <div class="roulette-coin-icon">🪙</div>
+      <div class="roulette-name">+${prize.amount}</div>
+    </div>`;
+  }
+  const meta = ALL_SKIN_META[prize.skin];
+  const rarity = RARITY_META[meta.rarity] || RARITY_META.common;
+  return `<div class="roulette-card rarity-${meta.rarity}" style="--rarity-color:${rarity.color}">
+    <div class="roulette-rarity-tag" style="color:${rarity.color}">${rarity.label}</div>
+    <img class="roulette-thumb" src="${meta.file}" alt="${meta.name}"
+         onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'roulette-emoji',textContent:'${meta.emoji}'}))" />
+    <div class="roulette-name">${meta.name}</div>
+  </div>`;
+}
+
+function pickCase3PrizeLocally() {
+  const total = CASE3_PRIZES.reduce((acc, p) => acc + p.weight, 0);
+  let r = Math.random() * total;
+  for (const p of CASE3_PRIZES) {
+    r -= p.weight;
+    if (r <= 0) return p;
+  }
+  return CASE3_PRIZES[CASE3_PRIZES.length - 1];
+}
+
+let case3Opening = false;
+async function openCase3() {
+  if (case3Opening) return;
+  if (playerState.coins < CHEST3_COST) {
+    elCase3Status.textContent = `Недостатньо монет (потрібно ${CHEST3_COST} 🪙)`;
+    haptic("notification", "warning");
+    return;
+  }
+
+  case3Opening = true;
+  elOpenCase3Btn.disabled = true;
+  elCase3Status.textContent = "Відкриваємо кейс...";
+
+  let wonPrize = null;
+
+  try {
+    nextPlayerPatchToken();
+    if (tg?.initData) {
+      const res = await callFlightApi({ action: "open_case", mode: "chest3" });
+      if (!res?.ok) throw new Error(res?.error || "Помилка кейсу");
+      wonPrize = res.wonPrize;
+      applyPlayerPatch(res.player);
+    } else {
+      wonPrize = pickCase3PrizeLocally();
+      playerState.coins -= CHEST3_COST;
+      if (wonPrize.type === "coins") {
+        playerState.coins += wonPrize.amount;
+      } else {
+        if (!playerState.unlockedSkins.includes(wonPrize.skin)) playerState.unlockedSkins.push(wonPrize.skin);
+        playerState.selectedSkin = wonPrize.skin;
+      }
+      persistLocal();
+    }
+
+    updateUI();
+    elCase3Status.textContent = "";
+    await runCase3RouletteAnimation(wonPrize);
+    renderInventory();
+
+    if (wonPrize.type === "coins") {
+      elCase3Status.textContent = `Випало: +${wonPrize.amount} 🪙! 🎉`;
+    } else {
+      const meta = ALL_SKIN_META[wonPrize.skin];
+      const rarity = RARITY_META[meta.rarity] || RARITY_META.common;
+      elCase3Status.textContent = `Випало: ${meta.name} (${rarity.label})! Скін надіто. 🎉`;
+    }
+  } catch (err) {
+    console.error(err);
+    elCase3Status.textContent = `Не вдалося відкрити кейс: ${err.message}`;
+  } finally {
+    case3Opening = false;
+    elOpenCase3Btn.disabled = false;
+  }
+}
+
+async function runCase3RouletteAnimation(finalPrize) {
+  elCase3RouletteWrap.classList.remove("hidden");
+  elCase3RouletteTrack.style.transition = "none";
+  elCase3RouletteTrack.style.transform = "translateX(0px)";
+
+  const totalItems = 34;
+  const winIndex = 28;
+  let html = "";
+  for (let i = 0; i < totalItems; i++) {
+    const prize = i === winIndex ? finalPrize : pickCase3PrizeLocally();
+    html += case3PrizeCardHtml(prize);
+  }
+  elCase3RouletteTrack.innerHTML = html;
+  await nextFrame();
+
+  const cardEl = elCase3RouletteTrack.children[winIndex];
+  const trackStyles = getComputedStyle(elCase3RouletteTrack);
+  const gap = parseFloat(trackStyles.columnGap || trackStyles.gap || "10") || 10;
+  const cardWidth = cardEl.offsetWidth;
+  const step = cardWidth + gap;
+  const wrapWidth = elCase3RouletteWrap.clientWidth;
+  const targetX = -(winIndex * step - wrapWidth / 2 + cardWidth / 2);
+
+  elCase3RouletteTrack.style.transition = "transform 3.2s cubic-bezier(0.09, 0.72, 0.18, 1)";
+  elCase3RouletteTrack.style.transform = `translateX(${targetX}px)`;
+
+  await new Promise((resolve) => setTimeout(resolve, 3300));
+  cardEl.classList.add("win");
+  sfxCaseWin();
+  haptic("notification", "success");
+  await new Promise((resolve) => setTimeout(resolve, 900));
+  elCase3RouletteWrap.classList.add("hidden");
+}
+
+if (elOpenCase3Btn) {
+  elOpenCase3Btn.addEventListener("click", openCase3);
+}
+
+function formatCase3Countdown(ms) {
+  if (ms <= 0) return "Завершено";
+  const totalSec = Math.floor(ms / 1000);
+  const d = Math.floor(totalSec / 86400);
+  const h = Math.floor((totalSec % 86400) / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  if (d > 0) return `${d}д ${h}г ${m}хв`;
+  if (h > 0) return `${h}г ${m}хв ${s}с`;
+  return `${m}хв ${s}с`;
+}
+
+function updateCase3Timer() {
+  if (!elCase3Timer) return;
+  const left = case3TimeLeftMs();
+  if (left <= 0) {
+    elCase3Timer.textContent = "⏳ Подія завершена";
+    elCase3Timer.classList.add("case-timer-expired");
+    if (elOpenCase3Btn) elOpenCase3Btn.disabled = true;
+    if (elCase3Section) elCase3Section.classList.add("case-expired");
+    return;
+  }
+  elCase3Timer.textContent = `⏳ Залишилось: ${formatCase3Countdown(left)}`;
+  elCase3Timer.classList.toggle("case-timer-urgent", left < 24 * 60 * 60 * 1000);
+}
+updateCase3Timer();
+setInterval(updateCase3Timer, 1000);
 
 renderInventory();
 
